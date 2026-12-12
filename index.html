@@ -62,6 +62,10 @@ input:focus{border-color:var(--ac)}
 .hero{margin:18px 0 6px;padding:22px 10px;border-radius:26px;text-align:center;background:linear-gradient(160deg,#ffffff10,#ffffff03);border:1px solid var(--line);overflow:hidden}
 .crests{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.crests span{animation:pop .7s var(--ease) both}
 .menu{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:1px solid var(--line);border-radius:24px;padding:18px 20px;margin-top:12px;background:var(--s2);transition:transform .2s var(--ease)}
+.slot{display:flex;gap:8px;margin-bottom:8px}.slot .sbtn{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;padding:13px 14px;border-radius:18px;background:var(--s1);border:1px solid var(--line);color:var(--tx);transition:transform .2s var(--ease)}
+.slot.first .sbtn{background:linear-gradient(135deg,#8b7bff,#5b48e8);border:0}.slot .sbtn:active{transform:scale(.98)}
+.slot .sbtn b{display:block;font-size:15px}.slot .sbtn small{display:block;opacity:.8;font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slot .sbtn em{display:inline-block;font-style:normal;font-size:10.5px;letter-spacing:.8px;margin-top:5px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.14)}.slot .sbtn em.other{background:rgba(255,181,71,.18);color:var(--ac2)}
+.slot .sdel{width:48px;border-radius:18px;background:var(--s1);border:1px solid var(--line);color:var(--bad);display:grid;place-items:center}
 .menu:active{transform:scale(.98)}.menu.main{background:linear-gradient(135deg,#8b7bff,#5b48e8);border:0;box-shadow:0 14px 34px -14px #7a67ff}
 .menu .mi{width:44px;height:44px;border-radius:14px;background:#ffffff1c;display:flex;align-items:center;justify-content:center}
 .menu b{display:block;font-size:16px;letter-spacing:.3px}.menu span{font-size:12.5px;opacity:.7}.menu:disabled{opacity:.45;pointer-events:none}
@@ -256,7 +260,7 @@ dice:'<rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="
 bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',check:'<path d="M5 12l5 5 9-10"/>',chev:'<path d="M9 6l6 6-6 6"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',
 play:'<path d="M7 4l13 8-13 8z"/>',ff:'<path d="M4 5l8 7-8 7zM13 5l8 7-8 7z"/>',
 pen:'<path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/>',target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
-cross:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',flag:'<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',crown:'<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>',
+x:'<path d="M6 6l12 12M18 6L6 18"/>',cross:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',flag:'<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',crown:'<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>',
 clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
 lock:'<rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 ptr:'<path d="M17 4C9 4 3 10 3 17c0 5 6 20 14 23C25 37 31 22 31 17 31 10 25 4 17 4z" transform="scale(.9) translate(2 -2)"/>'
@@ -509,15 +513,17 @@ function go(html){app.innerHTML=`<div class="view">${html}</div>`;window.scrollT
 /* ============ HOME ============ */
 function home(){
   S=null;NEW=null;undoAll();
-  const hof=store.get("spinfc_hof3",[]),sv=store.get(SAVEKEY,null),stars=shuffle(BYTIER[5]).slice(0,6);
+  migrateSaves();
+  try{const au=localStorage.getItem("spinfc_auto");if(au){localStorage.removeItem("spinfc_auto");if(loadSlot(au))return}}catch(e){}
+  const hof=store.get("spinfc_hof3",[]),slots=slotIdx().sort((a,b)=>b.ts-a.ts),sv=slots.length>0,stars=shuffle(BYTIER[5]).slice(0,6);
   go(`<div class="center" style="padding-top:8px"><span class="badge">V4.0  CAREER MODE</span>
     <div class="title">Football<br><b>Career</b></div><div class="sub" style="letter-spacing:6px;font-size:11px">THE JOURNEY</div></div>
     <div class="hero"><div class="crests">${stars.map((t,i)=>`<span style="animation-delay:${i*.09}s">${crest(t,46)}</span>`).join("")}</div>
       <div class="sub" style="margin-top:14px">${TEAMS.length.toLocaleString()} real clubs  /  ${Object.keys(LEAGUES).length} leagues</div></div>
-    <div class="morph" id="mp"><button class="mh" id="mph"><span class="mi">${ic("grid",22)}</span><div><b>DATAPACK</b><span id="mpcur">${esc(PACK.name)}</span></div><i class="mchev">${ic("chev",20)}</i></button>
+    <div class="morph" id="mp"><button class="mh" id="mph"><span class="mi">${ic("grid",22)}</span><div><b>DATAPACK FOR NEW CAREER</b><span id="mpcur">${esc(PACK.name)}</span></div><i class="mchev">${ic("chev",20)}</i></button>
       <div class="mbody"><div class="mwrap">${PACKS.map((k,i)=>`<button class="mopt ${k.id===PACK.id?"on":""}" data-pk="${k.id}" style="--i:${i}"><span class="mdot">${k.id===PACK.id?ic("check",16):""}</span><span><b>${esc(k.name)}</b><small>${esc(k.desc)}</small><em>${k.clubs.toLocaleString()} clubs  /  ${k.logos.toLocaleString()} logos</em></span></button>`).join("")}</div></div></div>
-    ${sv?`<button class="menu main" id="cont"><span class="mi">${ic("play",22)}</span><div><b>CONTINUE CAREER</b><span>${esc(sv.name)}  /  ${esc(BYID[sv.club].n)}  /  Season ${sv.season}</span></div></button>`:""}
-    <button class="menu ${sv?"":"main"}" id="new"><span class="mi">${ic("plus",22)}</span><div><b>CREATE NEW PLAYER</b><span>Start a fresh career journey</span></div></button>
+    ${sv?`<div class="lab" style="margin:18px 4px 8px">Save slots  ${slots.length} / ${MAXSLOTS}</div>${slots.map((x,i)=>`<div class="slot ${i===0?"first":""}"><button class="sbtn" data-sl="${x.id}"><span class="mi">${ic("play",20)}</span><span style="min-width:0"><b>${esc(x.name)}</b><small>${esc(x.club||"Career")}  /  Season ${x.season}${x.ovr?"  /  OVR "+x.ovr:""}</small><em class="${x.pack===PACK.id?"":"other"}">${esc(x.packName||x.pack)}</em></span></button><button class="sdel" data-sd="${x.id}" aria-label="Delete save">${ic("x",18)}</button></div>`).join("")}`:""}
+    <button class="menu ${sv?"":"main"}" id="new" style="margin-top:12px"><span class="mi">${ic("plus",22)}</span><div><b>CREATE NEW PLAYER</b><span>New save with ${esc(PACK.name)}</span></div></button>
     <button class="menu" id="chtb"><span class="mi">${ic("bolt",22)}</span><div><b>CHEAT MODE</b><span id="chtv">${cheatOn()?"On: respin and choose any result":"Off"}</span></div></button>
     <button class="menu" id="hofb" ${hof.length?"":"disabled"}><span class="mi">${ic("trophy",22)}</span><div><b>HALL OF FAME</b><span>${hof.length?hof.length+" retired legends":"Retired legends appear here"}</span></div></button>
     <div id="hofbox" class="card" style="display:none">${hof.slice(0,10).map((h,i)=>{const t=BYID[h.club];return `<div class="res"><b style="width:20px">${i+1}</b>${t?crest(t,24):""}<span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(h.name)}</b> <span class="sub">${h.pos}  ${h.trophies} trophies</span></span><b style="color:var(--ac2)">${h.grade}</b></div>`}).join("")}</div>
@@ -525,8 +531,12 @@ function home(){
   const mp=$("#mp");$("#mph").onclick=()=>mp.classList.toggle("open");
   $$("[data-pk]").forEach(b=>b.onclick=()=>{if(b.dataset.pk===PACK.id){mp.classList.remove("open");return}
     try{localStorage.setItem("spinfc_pack",b.dataset.pk)}catch(e){}b.classList.add("on");toast("Loading datapack");setTimeout(()=>location.reload(),350)});
-  $("#new").onclick=()=>{NEW=null;createFlow(1)};
-  if(sv)$("#cont").onclick=()=>{S=sv;replayX();mount();afterWeek()};
+  $("#new").onclick=()=>{if(slotIdx().length>=MAXSLOTS){toast("All slots are full. Delete one first.");return}NEW=null;createFlow(1)};
+  $$("[data-sl]").forEach(b=>b.onclick=()=>{const x=slots.find(q=>q.id===b.dataset.sl);
+    if(x.pack===PACK.id){loadSlot(x.id)||toast("Save not found")}
+    else{try{localStorage.setItem("spinfc_pack",x.pack);localStorage.setItem("spinfc_auto",x.id)}catch(e){}toast("Loading "+(x.packName||"datapack"));setTimeout(()=>location.reload(),350)}});
+  $$("[data-sd]").forEach(b=>b.onclick=async()=>{const x=slots.find(q=>q.id===b.dataset.sd);
+    if(await ask({icon:"x",title:"Delete save?",body:`${esc(x.name)} (${esc(x.packName||x.pack)}) will be removed for good.`,buttons:[{t:"Delete",v:true},{t:"Keep",v:false,cls:"ghost"}]})){delSlot(x.id);home()}});
   $("#chtb").onclick=()=>{store.set("spinfc_cheat",!cheatOn());$("#chtv").textContent=cheatOn()?"On: respin and choose any result":"Off";toast(cheatOn()?"Cheat mode on":"Cheat mode off")};
   $("#hofb").onclick=()=>{const b=$("#hofbox");b.style.display=b.style.display==="none"?"block":"none"};
 }
@@ -628,7 +638,22 @@ function startCareer(n,tr){
      c:{apps:0,g:0,a:0,cs:0,caps:0},trophies:[],awards:[],hist:[],news:[],world:[],tab:"hub",offers:[]};
   setupSeason();news(`${S.name} joins the ${club.n} academy.`);NEW=null;save();mount();
 }
-const save=()=>store.set(SAVEKEY,S);
+/* ---- save slots: each slot belongs to exactly one datapack ---- */
+const MAXSLOTS=8;
+const slotIdx=()=>store.get("spinfc_slots",[]);
+function saveIdx(a){store.set("spinfc_slots",a)}
+function delSlot(id){store.del("spinfc_slot_"+id);saveIdx(slotIdx().filter(x=>x.id!==id))}
+function migrateSaves(){
+  PACKS.forEach(k=>{const old=store.get("spinfc_save5_"+k.id,null);if(!old)return;
+    const id="m"+k.id;if(!slotIdx().some(x=>x.id===id)){old.slot=id;old.pack=k.id;store.set("spinfc_slot_"+id,old);saveIdx([...slotIdx(),{id,pack:k.id,packName:k.name,name:old.name,club:"",season:old.season,ts:Date.now()}])}store.del("spinfc_save5_"+k.id)});
+}
+function save(){
+  if(!S)return;if(!S.slot)S.slot="s"+Date.now().toString(36);S.pack=PACK.id;
+  store.set("spinfc_slot_"+S.slot,S);
+  const a=slotIdx().filter(x=>x.id!==S.slot);
+  a.unshift({id:S.slot,pack:PACK.id,packName:PACK.name,name:S.name,club:(BYID[S.club]||{}).n||"",season:S.season,age:S.age,ovr:S.ovr,ts:Date.now()});saveIdx(a);
+}
+function loadSlot(id){const d=store.get("spinfc_slot_"+id,null);if(!d)return false;S=d;replayX();mount();afterWeek();return true}
 const NCAT={signed:"t",rumour:"t",loan:"t",pre:"t",ai:"t",deadline:"t",open:"t",released:"t",formgood:"m",formbad:"m",benched:"m",promoted:"m",injury:"m",captain:"m",callup:"m",award:"h",trophy:"h",champions:"h",potup:"d",potdown:"d",renewal:"d"};
 const NCATN={t:"Transfers",m:"Matches",h:"Honours",d:"Development"};
 const avc=n=>{let h=0;for(const c of n||"x")h=(h*31+c.charCodeAt(0))%360;return `hsl(${h} 55% 42%)`};
@@ -1341,7 +1366,7 @@ function retire(){
   const hof=store.get("spinfc_hof3",[]);hof.push({name:S.name,pos:S.pos,goals:S.c.g,trophies:S.trophies.length,grade:L.g,pts:L.pts,club:main});hof.sort((a,b)=>b.pts-a.pts);store.set("spinfc_hof3",hof.slice(0,20));
   const tc={};S.trophies.forEach(t=>{tc[t.name]=tc[t.name]||{o:t,n:0};tc[t.name].n++});const ac={};S.awards.forEach(a=>ac[a.a]=(ac[a.a]||0)+1);
   const clubs=[...new Set(S.clubs)].map(id=>BYID[id]);
-  store.del(SAVEKEY);
+  if(S&&S.slot)delSlot(S.slot);
   const Sx=S;S=null;
   document.querySelectorAll(".ovl").forEach(o=>o.remove());
   go(`<div class="center" style="padding-top:14px"><div class="sub" style="letter-spacing:2px">CAREER OVER  /  RETIRED AT ${Sx.age-1}</div><div class="title" style="font-size:38px;margin:10px 0 6px"><b>${esc(Sx.name)}</b></div>

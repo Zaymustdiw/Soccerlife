@@ -24,6 +24,15 @@ def pct(x):
 def ovr(x,g):  # per position: median->64, top->92
     a,b=STAT[g]; return max(40,min(95,round(64+(x-a)*(28/(b-a)))))
 leagues=set(d['ligas'])
+LBL={'POR':'GK','DFC':'CB','LTD':'RB','LTI':'LB','LD':'RB','MCD':'CDM','MC':'CM','CAM':'CAM','MD':'RM','MI':'LM','ED':'RW','EI':'LW','DC':'ST'}
+def MG(t):
+    m=d['tecnicos'].get(t)
+    if not m or not m.get('name'):return None
+    car=[]
+    for c in (m.get('carrera') or [])[:10]:
+        cn=E.get(c.get('club'),{}).get('name') if c.get('club') else c.get('nombre')
+        if cn:car.append([cn,c.get('desde',0),c.get('hasta',0)])
+    return [m['name'],m.get('nation',''),m.get('trofeos') or {},car]
 CODE={'BRA':'Brasil','FRA':'Francia','ARG':'Argentina','ESP':'España','ENG':'Inglaterra','GER':'Alemania','ITA':'Italia','POR':'Portugal','NED':'Países Bajos','BEL':'Bélgica','USA':'Estados Unidos','MEX':'México','JPN':'Japón','KOR':'Corea del Sur','KSA':'Arabia Saudí','TUR':'Turquía','SCO':'Escocia','NOR':'Noruega','SWE':'Suecia','DEN':'Dinamarca','SUI':'Suiza','AUT':'Austria','GRE':'Grecia','CRO':'Croacia','SRB':'Serbia','UKR':'Ucrania','CZE':'Chequia','ROU':'Rumanía','COL':'Colombia','URU':'Uruguay','CHI':'Chile','PAR':'Paraguay','ECU':'Ecuador','PER':'Perú','VEN':'Venezuela','BOL':'Bolivia','MAR':'Marruecos','TUN':'Túnez','EGY':'Egipto','NZL':'Nueva Zelanda'}
 CODE.update({'RSA':'Sudáfrica','QAT':'Catar','IRN':'Irán','CRC':'Costa Rica','AUS':'Australia','CHN':'China','IND':'India','IDN':'Indonesia','UZB':'Uzbekistán','JOR':'Jordania','ISR':'Israel','POL':'Polonia','RUS':'Rusia','HUN':'Hungría','BUL':'Bulgaria','CYP':'Chipre','IRL':'Irlanda','WAL':'Gales','NIR':'Irlanda del Norte','FIN':'Finlandia','ISL':'Islandia','SVK':'Eslovaquia','SVN':'Eslovenia','UAE':'Emiratos Árabes','CAN':'Canadá','FIJ':'Fiyi','NCL':'Nueva Caledonia','TAH':'Polinesia Francesa','BIH':'Bosnia','ALG':'Argelia','THA':'Tailandia','KAZ':'Kazajistán','AZE':'Azerbaiyán','GEO':'Georgia','ARM':'Armenia','BLR':'Bielorrusia','HON':'Honduras','PAN':'Panamá','JAM':'Jamaica','NGA':'Nigeria','GHA':'Ghana','SEN':'Senegal','CMR':'Camerún','CIV':'Costa de Marfil'})
 def nat(x):
@@ -32,9 +41,17 @@ teams=[];squads={}
 for t,e in E.items():
     s=[p for p in P.get(t,[]) if p.get('name') and GRP.get(p['pos'])]
     if len(s)<11: continue
-    pl=[]
+    pl=[];sq=[]
     for p in s:
-        g=GRP[p['pos']]; o=ovr(raw(p,g),g); pl.append([p['name'],g,o,p.get('age',25),EN.get(nat(p.get('nation','')),p.get('nation',''))])
+        g=GRP[p['pos']]; o=ovr(raw(p,g),g); nn=EN.get(nat(p.get('nation','')),p.get('nation',''))
+        pl.append([p['name'],g,o,p.get('age',25),nn])
+        car=[]
+        for c in (p.get('carrera') or [])[:8]:
+            cn=E.get(c.get('club'),{}).get('name') if c.get('club') else c.get('nombre')
+            if cn:car.append([cn,c.get('desde',0),c.get('hasta',0)])
+        row=[p['name'],g,o,p.get('age',25),nn,p.get('number',0),p.get('pot',0),LBL.get(p['pos'],'CM')]
+        if car:row.append(car)
+        sq.append(row)
     pl.sort(key=lambda x:-x[2])
     th={}
     for g,(a,b) in {'GK':(1,2),'DEF':(4,6),'MID':(3,5),'FWD':(2,4)}.items():
@@ -45,7 +62,7 @@ for t,e in E.items():
     cty,cnt=nats.most_common(1)[0]
     if cnt/len(s)<0.22 and not (cnt>=4 and cty in ('Inglaterra','España','Alemania','Italia','Francia')): cty=''
     teams.append({'id':t,'n':e['name'],'ab':e.get('abbrev',e['name'][:3].upper()),'k':e.get('kit','888888'),'k2':e.get('kit2','ffffff'),
-        'c':EN.get(cty,cty.upper() if len(cty)==3 else cty),'lg':cty if cty in leagues else None,'st':ST.get(t) if isinstance(ST.get(t),str) else None,'cap':CAP.get(t),'s':round(strength,1),'p':pl[:6],'th':th})
+        'c':EN.get(cty,cty.upper() if len(cty)==3 else cty),'lg':cty if cty in leagues else None,'st':ST.get(t) if isinstance(ST.get(t),str) else None,'cap':CAP.get(t),'s':round(strength,1),'p':pl[:6],'th':th,'sq':sq,'mg':MG(t)})
 teams.sort(key=lambda x:-x['s'])
 n=len(teams)
 TOP={'England':20,'Spain':20,'Germany':18,'Italy':20,'France':18}

@@ -33,3 +33,11 @@ Open `index.html` (keep the `packs/` folder next to it). Add `?fast=1` for quick
 - `packs/`: datapack files loaded at startup
 - `tools/`: scripts that build the packs from the source datapacks
 - `android/`: Android WebView wrapper source
+
+## v5 additions
+- Squads, managers and per-club pages (squad, manager honours, history). Era packs use names from the pack with generated stats.
+- Earn your place: starting XI, bench or U21 reserves, driven by manager trust.
+- Transfer windows with real dates (summer and winter), deadline day, loans with buy options, pre-contracts in your final year, and fees based on rating, age, potential and contract length.
+- Other clubs make transfers too (see Market news).
+- Potential changes with performance.
+- 1,500+ headline combinations credited to outlets and reporters. All stories are fictional.

@@ -1,4 +1,4 @@
-import csv,os,sys,json,re,unicodedata,io,base64,math,hashlib,collections
+import random,csv,os,sys,json,re,unicodedata,io,base64,math,hashlib,collections
 from PIL import Image
 SCR='/tmp/claude-0/-home-claude/9fb7469a-c9ab-5eee-84fd-1e23d7fbd976/scratchpad'
 base=json.loads(open('build/db.js').read().split('\n')[0].split('=',1)[1].rstrip(';'))
@@ -19,11 +19,21 @@ def rd(p):
     for r in csv.reader(io.open(p,encoding='utf-8-sig',newline='')):
         if len(r)>=2:out.append((r[0].strip(),r[1].strip()))
     return out
+LAYOUT=[('GK','GK',3),('DEF','CB',4),('DEF','LB',2),('DEF','RB',2),('MID','CDM',2),('MID','CM',3),('MID','CAM',2),('MID','RM',1),('FWD','LW',2),('FWD','RW',2),('FWD','ST',3)]
+def synth(t,names,coaches,rng):
+    s=t['s'];sq=[];num=1
+    for g,lb,n in LAYOUT:
+        for i in range(n):
+            o=int(round(s+{'GK':-9,'DEF':0,'MID':-1,'FWD':-3}[g]-i*2.6+rng.uniform(-3.5,3.5)));o=max(38,min(93,o))
+            age=rng.randint(18,35);sq.append([rng.choice(names),g,o,age,t['c'] or 'Unknown',num,0,lb]);num+=1
+    mg=[rng.choice(coaches),'',{},[]]
+    return sq,mg
 def build(folder,pid,name,desc,era,legends):
     D=os.path.join(SCR,'packs',folder)
     clubs=rd(D+'/clubs.csv');stad=dict(rd(D+'/stadiums.csv'))
     logos=set(f[:-5] for f in os.listdir(D+'/club_logos'))
     clubs=[(i,n) for i,n in clubs if n]
+    names=[n for _,n in rd(D+'/players.csv') if n];coaches=[n for _,n in rd(D+'/coaches.csv') if n]
     clubs.sort(key=lambda x:int(x[0]) if x[0].isdigit() else 10**9)
     T=[];matched=0
     cand=collections.defaultdict(list)
@@ -51,7 +61,7 @@ def build(folder,pid,name,desc,era,legends):
         if b:
             matched+=1;t.update({'c':b['c'],'lg':b['lg'],'s':b['s'],'k':b['k'],'k2':b['k2']});
             if b.get('tf') and b['n'] not in('Hibernian','Servette'):t['tf']=b['tf']
-            if not era:t['p']=b['p'];t['th']=b['th']
+            if not era:t['p']=b['p'];t['th']=b['th'];t['sq']=b['sq'];t['mg']=b['mg']
         T.append(t)
     # infer country for unmatched from neighbours in id order
     known=[(idx,t) for idx,t in enumerate(T) if t['_m'] and t['c']]
@@ -68,6 +78,8 @@ def build(folder,pid,name,desc,era,legends):
             s=t['s'];c=lambda a,b:[max(35,min(95,round(s+a))),max(30,min(95,round(s+b)))]
             t['th']={'GK':c(-10,-20),'DEF':c(1,-2),'MID':c(-2,-9),'FWD':c(-5,-9)}
         t.setdefault('p',[])
+        if 'sq' not in t:
+            t['sq'],t['mg']=synth(t,names,coaches,random.Random(t['id']+pid));t['syn']=1
     T.sort(key=lambda x:-x['s']);n=len(T)
     for i,t in enumerate(T):
         q=i/n;t['t']=5 if q<.025 else 4 if q<.08 else 3 if q<.25 else 2 if q<.55 else 1

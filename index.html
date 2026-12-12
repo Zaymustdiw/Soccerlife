@@ -108,11 +108,11 @@ input:focus{border-color:var(--ac)}
 
 /* wheel */
 .wk{font-size:11px;letter-spacing:2px;color:var(--ac2);font-weight:700;text-transform:uppercase}
-.wbox{position:relative;width:min(88vw,360px);aspect-ratio:1;margin:18px auto 0}
+.wbox2{position:relative;margin:14px auto 0}.wbox2 canvas{display:block}.wbox{position:relative;width:min(88vw,360px);aspect-ratio:1;margin:18px auto 0}
 .wbox canvas{width:100%;height:100%;display:block;border-radius:50%;filter:drop-shadow(0 18px 40px rgba(90,70,230,.35))}
 .wring{position:absolute;inset:-9px;border-radius:50%;border:2px solid #ffffff14;box-shadow:0 0 0 1px #8b7bff33,inset 0 0 40px #8b7bff14;pointer-events:none}
 .ptr{position:absolute;left:50%;top:-14px;width:34px;height:44px;margin-left:-17px;transform-origin:50% 12px;z-index:3;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
-.whub{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2b2f45,#0c0e18);border:2px solid #ffffff22;display:flex;align-items:center;justify-content:center;color:var(--ac2);z-index:2;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.whub{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;pointer-events:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2b2f45,#0c0e18);border:2px solid #ffffff22;display:flex;align-items:center;justify-content:center;color:var(--ac2);z-index:2;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .wres{min-height:92px;margin-top:18px;text-align:center}
 .wres .big{font-size:26px;font-weight:800;letter-spacing:-.3px;animation:pop .5s var(--ease) both;display:flex;align-items:center;justify-content:center;gap:10px}
 .wres .sm{color:var(--mut);margin-top:4px;font-size:14px;animation:up .5s var(--ease) .1s both}
@@ -174,6 +174,7 @@ td:nth-child(2),th:nth-child(2){text-align:left}tr.me td{background:#8b7bff1c;fo
 </head>
 <body>
 <div id="app"><div class="center sub" style="margin-top:40vh">Loading database</div></div>
+<script src="lib/phaser.min.js"></script>
 <script src="packs/manifest.js"></script>
 <script>
 (function(){
@@ -278,9 +279,9 @@ function openPage(title,sub,html,bind){
 /* ============ WHEEL ============ */
 const WCOL=["#6d5efc","#16b3a6","#f5a524","#ee4266","#3b82f6","#8bc34a","#a855f7","#f97316"];
 class Wheel{
-  constructor(canvas,segs){
+  constructor(canvas,segs,px){
     this.c=canvas;this.rot=0;this.spinning=false;
-    const dpr=Math.min(2.5,window.devicePixelRatio||1),size=canvas.clientWidth||320;
+    const dpr=Math.min(2.5,window.devicePixelRatio||1),size=px||canvas.clientWidth||320;
     canvas.width=canvas.height=size*dpr;this.n=size*dpr;
     const tot=segs.reduce((a,s)=>a+s.w,0);let a=0;
     this.arcs=segs.map((s,i)=>{const sp=s.w/tot*Math.PI*2;const r={s,a0:a,a1:a+sp,col:s.col||(s.team?dark(s.team.k):WCOL[i%WCOL.length])};a+=sp;return r});
@@ -329,23 +330,140 @@ class Wheel{
     });
   }
 }
-/* the single spin screen used everywhere */
+/* ============ PHASER ENGINE LAYER ============ */
+const PH=Phaser,TF=FAST?.12:1;
+const hexN=h=>parseInt(String(h).replace("#",""),16);
+function confettiTex(sc){if(sc.textures.exists("conf"))return;const g=sc.make.graphics({x:0,y:0,add:false});g.fillStyle(0xffffff).fillRect(0,0,10,6);g.generateTexture("conf",10,6);g.destroy()}
+function confetti(sc,x,y,n=44){confettiTex(sc);const e=sc.add.particles(x,y,"conf",{speed:{min:160,max:460},angle:{min:-135,max:-45},gravityY:760,lifespan:1500,scale:{start:1.1,end:.3},rotate:{min:0,max:360},tint:[0x8b7bff,0xffb547,0x38d9a0,0xff5d73,0x4da3ff,0xffffff],emitting:false});e.setDepth(20);e.explode(n);sc.time.delayedCall(1800,()=>e.destroy())}
+const tw=(sc,cfg)=>new Promise(r=>sc.tweens.add({...cfg,duration:Math.max(1,(cfg.duration||300)*TF),delay:(cfg.delay||0)*TF,onComplete:()=>r()}));
+const wait=(sc,ms)=>new Promise(r=>sc.time.delayedCall(Math.max(1,ms*TF),r));
+
+class PhWheel{
+  constructor(host,segs,D){
+    this.segs=segs;this.D=D;this.spinning=false;
+    const off=document.createElement("canvas");this.off=off;this.w=new Wheel(off,segs,D);
+    const self=this,H=D+46,WD=D-30;
+    this.ready=new Promise(res=>{
+      class Sc extends PH.Scene{
+        create(){
+          self.sc=this;const cx=D/2,cy=40+D/2-8;
+          this.textures.addCanvas("wheel",off);
+          const glow=this.add.graphics();glow.fillStyle(0x6f5cff,.16).fillCircle(cx,cy,WD/2+12);glow.fillStyle(0x6f5cff,.1).fillCircle(cx,cy,WD/2+22);
+          self.img=this.add.image(cx,cy,"wheel").setDisplaySize(WD,WD);
+          const ring=this.add.graphics();ring.lineStyle(2,0xffffff,.14).strokeCircle(cx,cy,WD/2+6);
+          const pg=this.make.graphics({x:0,y:0,add:false});pg.fillStyle(0xffb547).fillTriangle(17,42,2,14,32,14).fillCircle(17,13,13);pg.fillStyle(0x090b11).fillCircle(17,13,5);pg.lineStyle(2.5,0x090b11).strokeCircle(17,13,13);pg.generateTexture("ptr",34,46);pg.destroy();
+          self.ptr=this.add.image(cx,cy-WD/2-4,"ptr").setOrigin(.5,.3).setDepth(5);
+          self.cx=cx;self.cy=cy;
+          self.idle=this.tweens.add({targets:self.img,rotation:Math.PI*2,duration:60000*TF,repeat:-1});
+          res();
+        }
+      }
+      self.game=new PH.Game({type:PH.AUTO,parent:host,width:D,height:H,transparent:true,scene:Sc,audio:{noAudio:true},fps:{target:60},render:{antialias:true,roundPixels:false},scale:{mode:PH.Scale.NONE}});
+    });
+  }
+  idx(rot){const TAU=Math.PI*2,pa=((-Math.PI/2-rot)%TAU+TAU)%TAU;return this.w.arcs.findIndex(a=>pa>=a.a0&&pa<a.a1)}
+  async spin(){
+    await this.ready;const sc=this.sc,TAU=Math.PI*2;this.idle.stop();
+    const arcs=this.w.arcs,ch=wpick(arcs.map(a=>({w:a.s.w,a}))).a;
+    const land=ch.a0+(ch.a1-ch.a0)*rnd(.12,.88),cur=((this.img.rotation%TAU)+TAU)%TAU;
+    let target=((-Math.PI/2-land)%TAU+TAU)%TAU,delta=target-cur;if(delta<0)delta+=TAU;delta+=TAU*rint(6,8);
+    const start=this.img.rotation;let last=this.idx(start);
+    // wind-up then big spin, all in the engine's tween manager
+    await tw(sc,{targets:this.img,rotation:start-.22,duration:260,ease:"Sine.easeOut"});
+    const s2=this.img.rotation;
+    await tw(sc,{targets:this.img,rotation:s2+delta+.22,duration:rnd(5000,6000),ease:"Quart.easeOut",onUpdate:()=>{
+      const si=this.idx(this.img.rotation);
+      if(si!==last){last=si;vib(6);sc.tweens.killTweensOf(this.ptr);this.ptr.rotation=-.5;sc.tweens.add({targets:this.ptr,rotation:0,duration:170*TF+10,ease:"Back.easeOut"})}}});
+    vib(45);
+    // winner pulse + confetti
+    sc.tweens.add({targets:this.img,scale:this.img.scale*1.035,yoyo:true,duration:180*TF+10,ease:"Sine.easeInOut"});
+    confetti(sc,this.cx,this.cy-this.D/2+30,46);
+    return ch.s;
+  }
+  destroy(){try{this.game.destroy(true)}catch(e){}}
+}
 function spinOverlay({kicker,title,sub="",segs,icon="ball"}){
   return new Promise(resolve=>{
+    const D=Math.round(Math.min(window.innerWidth*.88,360));
     const o=overlay(`<div class="center"><div class="wk">${kicker}</div><h2 style="margin-top:6px">${title}</h2>${sub?`<div class="sub" style="margin-top:6px">${sub}</div>`:""}</div>
-      <div class="wbox"><canvas id="wc"></canvas><div class="wring"></div>
-        <svg class="ptr" id="ptr" viewBox="0 0 34 44"><path d="M17 43L5 18C1 9 7 2 17 2s16 7 12 16z" fill="#ffb547" stroke="#090b11" stroke-width="2.5"/><circle cx="17" cy="15" r="4.5" fill="#090b11"/></svg>
-        <div class="whub">${ic(icon,30)}</div></div>
+      <div class="wbox2" id="wh" style="width:${D}px;height:${D+46}px"><div class="whub" style="top:${40+D/2-8}px">${ic(icon,30)}</div></div>
       <div class="wres" id="wres"></div><button class="btn amber" id="spin">Spin</button>`,"full");
-    const wheel=new Wheel($("#wc",o),segs);
-    const b=$("#spin",o);
+    const wheel=new PhWheel($("#wh",o),segs,D),b=$("#spin",o);
     b.onclick=async()=>{
       b.disabled=true;b.textContent="Spinning";
-      const seg=await wheel.spin($("#ptr",o));
+      const seg=await wheel.spin();
       $("#wres",o).innerHTML=`<div class="big">${seg.team?crest(seg.team,38):""}<span>${esc(seg.label)}</span></div>${seg.desc?`<div class="sm">${seg.desc}</div>`:""}`;
       b.disabled=false;b.textContent="Continue";b.className="btn";
-      b.onclick=()=>{closeOv(o);resolve(seg)};
+      b.onclick=()=>{closeOv(o);setTimeout(()=>wheel.destroy(),400);resolve(seg)};
     };
+  });
+}
+
+/* match highlight scene: a short animated replay of what you did */
+function highlight(res,seg,opp){
+  return new Promise(resolve=>{
+    const W=Math.round(Math.min(window.innerWidth-32,440)),H=Math.round(W*1.05),me=BYID[S.club];
+    const o=overlay(`<div class="center"><div class="wk">Highlights</div><h2 style="margin-top:6px">${esc(me.n)} ${res.gf}-${res.ga} ${esc(opp.n)}</h2></div><div id="hl" style="width:${W}px;height:${H}px;margin:16px auto 0;border-radius:24px;overflow:hidden;border:1px solid var(--line)"></div><button class="btn" id="hlc" style="margin-top:16px">Skip</button>`,"full");
+    let game,done=false;
+    const fin=()=>{if(done)return;done=true;closeOv(o);setTimeout(()=>{try{game.destroy(true)}catch(e){}},400);resolve()};
+    $("#hlc",o).onclick=fin;
+    const kit=hexN(me.k.length===6?me.k:"6a5cff"),okit=0xe8ecf7;
+    class Sc extends PH.Scene{
+      async create(){
+        const g=this.add.graphics();g.fillStyle(0x0e1424).fillRect(0,0,W,H);
+        for(let i=0;i<8;i++){g.fillStyle(i%2?0x121a2e:0x0f1628).fillRect(0,i*H/8,W,H/8)}
+        g.lineStyle(2,0xffffff,.16).strokeRect(14,14,W-28,H-28).lineBetween(14,H/2,W-14,H/2).strokeCircle(W/2,H/2,W*.12);
+        g.strokeRect(W*.25,14,W*.5,H*.16).strokeRect(W*.38,14,W*.24,H*.07);
+        const goalY=14;g.lineStyle(4,0xffb547,.9).lineBetween(W*.42,goalY,W*.58,goalY);
+        const txt=(x,y,t,sz,col)=>this.add.text(x,y,t,{fontFamily:"system-ui,sans-serif",fontSize:sz+"px",fontStyle:"800",color:col||"#ffffff"}).setOrigin(.5).setDepth(30);
+        const dot=(x,y,c,r=11)=>this.add.circle(x,y,r,c).setStrokeStyle(2,0xffffff,.7).setDepth(5);
+        const ball=this.add.circle(W/2,H*.62,6,0xffffff).setDepth(10);
+        const gk=dot(W/2,goalY+26,0xffb547,11);
+        const me_=dot(W/2,H*.7,kit,12),mate=dot(W*.7,H*.5,kit,10),mate2=dot(W*.3,H*.55,kit,10);
+        const d1=dot(W*.42,H*.36,okit,10),d2=dot(W*.58,H*.34,okit,10);
+        const lab=txt(W/2,H-34,"",20);
+        const shoot=async(from,to,dur=420)=>{await tw(this,{targets:ball,x:to.x,y:to.y,duration:dur,ease:"Cubic.easeIn"})};
+        const carry=async(e,x,y,dur=700)=>{this.tweens.add({targets:ball,x,y:y+8,duration:dur*TF,ease:"Sine.easeInOut"});await tw(this,{targets:e,x,y,duration:dur,ease:"Sine.easeInOut"})};
+        const celebrate=async(t)=>{lab.setText(t).setColor("#ffb547").setScale(.2);confetti(this,W/2,goalY+70,50);await tw(this,{targets:lab,scale:1.15,duration:260,ease:"Back.easeOut"});this.cameras.main.shake(180*TF,.006)};
+        const scoreGoal=async(shooter,n)=>{
+          await carry(shooter,W*(.42+Math.random()*.16),H*.36,650);
+          this.tweens.add({targets:gk,x:W*(Math.random()<.5?.45:.55),duration:260*TF});
+          await shoot(null,{x:W*(.44+Math.random()*.12),y:goalY+6},320);
+          await celebrate(n>1?"GOAL  x"+n:"GOAL");
+        };
+        await wait(this,300);
+        if(res.st!=="played"){lab.setText("Did not feature").setColor("#8e96ab");await wait(this,900)}
+        else if(res.g){
+          if(res.a&&res.g===1){await tw(this,{targets:ball,x:mate.x,y:mate.y,duration:380});await carry(me_,W*.5,H*.38,500);}
+          for(let i=0;i<res.g;i++){await scoreGoal(me_,i+1);if(i<res.g-1){lab.setText("");ball.setPosition(W/2,H*.5);me_.setPosition(W/2,H*.62);gk.setPosition(W/2,goalY+26);await wait(this,200)}}
+          if(res.g>=3)lab.setText("HAT-TRICK").setColor("#ffb547");
+        }
+        else if(res.a){
+          await tw(this,{targets:ball,x:me_.x,y:me_.y,duration:200});await carry(me_,W*.6,H*.42,500);
+          await tw(this,{targets:ball,x:mate.x,y:H*.34,duration:380,ease:"Sine.easeOut"});
+          await tw(this,{targets:mate,x:W*.52,y:H*.3,duration:350});
+          await shoot(null,{x:W*.46,y:goalY+6},300);await celebrate(res.a>1?"ASSIST  x"+res.a:"ASSIST");
+        }
+        else if(res.cs||(S.pos==="GK"||S.pos==="DEF")){
+          // opponent attack, blocked or saved
+          ball.setPosition(W/2,H*.2);const att=dot(W/2,H*.18,okit,11);
+          const bk=S.pos==="GK"?gk:me_;if(S.pos!=="GK")me_.setPosition(W*.48,H*.3);
+          const fail=!res.cs&&res.r<6;
+          await tw(this,{targets:ball,x:W/2,y:H*.27,duration:380});
+          if(S.pos==="GK"){await shoot(null,{x:W*.4,y:goalY+10},300);if(!fail){await tw(this,{targets:gk,x:W*.4,duration:200});await tw(this,{targets:ball,x:W*.3,y:H*.2,duration:300})}else{lab.setText("CONCEDED").setColor("#ff5d73");await wait(this,500)}}
+          else{await tw(this,{targets:ball,x:W*.5,y:H*.5,duration:380});await tw(this,{targets:me_,x:W*.5,y:H*.3,duration:200});if(fail){await shoot(null,{x:W*.5,y:goalY+6},320);lab.setText("MISTAKE").setColor("#ff5d73")}else await tw(this,{targets:ball,x:W*.6,y:H*.62,duration:340})}
+          if(!fail){lab.setText(res.cs?"CLEAN SHEET":"SOLID").setColor("#38d9a0");confetti(this,W/2,H*.6,30)}
+          await wait(this,500);
+        }
+        else{
+          await carry(me_,W*.45,H*.55,500);await tw(this,{targets:ball,x:mate.x,y:mate.y,duration:350});await tw(this,{targets:ball,x:mate2.x,y:mate2.y,duration:450});
+          lab.setText(res.r<6?"Off day":"Steady game").setColor("#8e96ab");await wait(this,600);
+        }
+        lab.setAlpha(1);
+        if(!done){$("#hlc",o).textContent="Continue";await wait(this,2200);fin()}
+      }
+    }
+    game=new PH.Game({type:PH.AUTO,parent:$("#hl",o),width:W,height:H,scene:Sc,audio:{noAudio:true},backgroundColor:"#0e1424"});
   });
 }
 
@@ -436,7 +554,7 @@ function stepClub(){
     ${sel?`<div class="card center" style="animation:pop .45s var(--ease)">${crest(sel,64)}<h2 style="margin-top:8px">${esc(sel.n)}</h2><div class="sub">${esc(leagueName(sel))}  /  ${TIER_NAME[sel.t]}  /  Rating ${Math.round(sel.s)}</div></div>`:""}
     <button class="btn amber" id="st" ${sel?"":"disabled"}>Start career ${ic("chev",18)}</button><button class="btn ghost" id="bk2">Back</button>`);
   $$("[data-l]").forEach(b=>b.onclick=()=>{CL.lg=b.dataset.l;stepClub()});
-  $$("[data-c]").forEach(b=>b.onclick=()=>{n.club=b.dataset.c;stepClub();setTimeout(()=>$("#st").scrollIntoView({behavior:"smooth",block:"center"}),50)});
+  $$("[data-c]").forEach(b=>b.onclick=()=>{n.club=b.dataset.c;stepClub();setTimeout(()=>{const e=$("#st");if(e)e.scrollIntoView({behavior:"smooth",block:"center"})},50)});
   $("#oth").onclick=()=>clubSearch(id=>{n.club=id;stepClub()});
   $("#rc").onclick=async()=>{$("#rc").disabled=true;const fin=pick(TEAMS),g=$("#cg");let i=0;
     await new Promise(r=>{const iv=setInterval(()=>{const t=pick(TEAMS);g.innerHTML=`<div class="rollc">${crest(t,84)}<span>${esc(t.n)}</span></div>`;if(++i>18){clearInterval(iv);r()}},60+i*5)});
@@ -677,7 +795,7 @@ async function playMatch(){
   if(S.injW>0){res=applyResult(fx,null,"inj");await ask({icon:"cross",title:"Injured",body:`You miss this match against ${esc(opp.n)}. Final score ${res.gf}-${res.ga}.`})}
   else{
     const segs=perfSegs(opp),seg=await spinOverlay({kicker:`Matchweek ${S.week}`,title:"Match performance",sub:`${esc(fx.h?"vs":"at")} ${esc(opp.n)}`,icon:"ball",segs});
-    res=applyResult(fx,seg,"played");const wl=res.gf>res.ga?"Victory":res.gf===res.ga?"Draw":"Defeat";
+    res=applyResult(fx,seg,"played");if(res.st==="played")await highlight(res,seg,opp);const wl=res.gf>res.ga?"Victory":res.gf===res.ga?"Draw":"Defeat";
     await ask({team:opp,title:`${wl}  ${res.gf}-${res.ga}`,body:res.st==="played"?`${res.g?res.g+" goal"+(res.g>1?"s":"")+"  ":""}${res.a?res.a+" assist"+(res.a>1?"s":"")+"  ":""}${res.cs?"Clean sheet  ":""}<br>Match rating <b style="color:var(--ac2)">${res.r}</b>`:"You did not feature."});
   }
   await afterWeek();save();refresh();

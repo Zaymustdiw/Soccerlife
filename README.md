@@ -9,6 +9,9 @@ A spin-the-wheel football career game. Create a player (identity, playstyle, clu
 
 Android 7.0 or newer. Fully offline. Play Protect may warn about an unknown developer because the APK is signed with a debug key: tap *More details, Install anyway*.
 
+## Engine
+Built on [Phaser 3](https://phaser.io) (bundled offline in `lib/`). The prize wheel, pointer physics, confetti and the match highlight replays all run in the Phaser engine.
+
 ## Datapacks
 Pick a datapack from the morphing **Datapack** dropdown on the home screen. The game reloads with that pack.
 
@@ -26,6 +29,7 @@ Open `index.html` (keep the `packs/` folder next to it). Add `?fast=1` for quick
 
 ## Layout
 - `index.html`: the game
+- `lib/`: Phaser engine
 - `packs/`: datapack files loaded at startup
 - `tools/`: scripts that build the packs from the source datapacks
 - `android/`: Android WebView wrapper source

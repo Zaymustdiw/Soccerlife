@@ -113,6 +113,9 @@ input:focus{border-color:var(--ac)}
 .wring{position:absolute;inset:-9px;border-radius:50%;border:2px solid #ffffff14;box-shadow:0 0 0 1px #8b7bff33,inset 0 0 40px #8b7bff14;pointer-events:none}
 .ptr{position:absolute;left:50%;top:-14px;width:34px;height:44px;margin-left:-17px;transform-origin:50% 12px;z-index:3;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
 .whub{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;pointer-events:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2b2f45,#0c0e18);border:2px solid #ffffff22;display:flex;align-items:center;justify-content:center;color:var(--ac2);z-index:2;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.odds{margin:14px auto 0;max-width:360px;font-size:12.5px;color:var(--mut)}.odds summary{cursor:pointer;text-align:center;padding:6px;list-style:none}.odds summary::-webkit-details-marker{display:none}
+.odds .or{display:flex;align-items:center;gap:8px;padding:5px 2px}.odds .or i{flex:1;height:5px;border-radius:9px;background:var(--s3);overflow:hidden}.odds .or i b{display:block;height:100%;border-radius:9px}.odds .or span:first-child{width:46%;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.odds .or em{font-style:normal;width:36px;text-align:right}
+.chrow{display:flex;gap:8px;margin-top:10px;justify-content:center}.chrow .chip{font-size:13px;padding:9px 16px}.pickbox{display:none;margin-top:10px;max-height:34vh;overflow:auto}.pickbox button{display:flex;width:100%;gap:10px;align-items:center;padding:11px 14px;margin-bottom:6px;border-radius:14px;background:var(--s2);border:1px solid var(--line);color:var(--tx);text-align:left;font-weight:600}
 .wres{min-height:92px;margin-top:18px;text-align:center}
 .wres .big{font-size:26px;font-weight:800;letter-spacing:-.3px;animation:pop .5s var(--ease) both;display:flex;align-items:center;justify-content:center;gap:10px}
 .wres .sm{color:var(--mut);margin-top:4px;font-size:14px;animation:up .5s var(--ease) .1s both}
@@ -201,7 +204,7 @@ td:nth-child(2),th:nth-child(2){text-align:left}tr.me td{background:#8b7bff1c;fo
 <script type="text/plain" id="game">
 "use strict";
 /* ============ DATABASE ============ */
-const PACK=window.__PACK,SAVEKEY="spinfc_save4_"+PACK.id,FAST=/[?&]fast=1/.test(location.search);
+const PACK=window.__PACK,SAVEKEY="spinfc_save5_"+PACK.id,FAST=/[?&]fast=1/.test(location.search);
 const TEAMS=DB.teams, CC=DB.cols, LEAGUES=DB.leagues, COMP=DB.comp;
 const BYID=Object.fromEntries(TEAMS.map(t=>[t.id,t]));
 const BYTIER={1:[],2:[],3:[],4:[],5:[]};TEAMS.forEach(t=>BYTIER[t.t].push(t));
@@ -325,7 +328,7 @@ class Wheel{
     return new Promise(res=>{
       if(this.spinning)return;this.spinning=true;
       const chosen=wpick(this.arcs.map(a=>({w:a.s.w,a})));const ch=chosen.a;
-      const land=ch.a0+(ch.a1-ch.a0)*rnd(.12,.88),TAU=Math.PI*2;
+      const land=ch.a0+(ch.a1-ch.a0)*(.12+.76*ru()),TAU=Math.PI*2;
       const cur=((this.rot%TAU)+TAU)%TAU;let target=((-Math.PI/2-land)%TAU+TAU)%TAU;
       let delta=target-cur;if(delta<0)delta+=TAU;delta+=TAU*rint(6,8);
       const start=this.rot,dur=FAST?450:rnd(5200,6200),t0=performance.now();let last=-1,kick=0,tl=t0;
@@ -350,6 +353,10 @@ function confetti(sc,x,y,n=44){confettiTex(sc);const e=sc.add.particles(x,y,"con
 const tw=(sc,cfg)=>new Promise(r=>sc.tweens.add({...cfg,duration:Math.max(1,(cfg.duration||300)*TF),delay:(cfg.delay||0)*TF,onComplete:()=>r()}));
 const wait=(sc,ms)=>new Promise(r=>sc.time.delayedCall(Math.max(1,ms*TF),r));
 
+/* Decider: uniform hardware randomness (crypto) mapped onto the weighted segments */
+const ru=()=>{try{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296}catch(e){return Math.random()}};
+function decide(arcs){const t=arcs.reduce((x,a)=>x+a.s.w,0);let r=ru()*t;for(const a of arcs){if((r-=a.s.w)<0)return a}return arcs[arcs.length-1]}
+const cheatOn=()=>!!store.get("spinfc_cheat",false);
 class PhWheel{
   constructor(host,segs,D){
     this.segs=segs;this.D=D;this.spinning=false;
@@ -374,9 +381,9 @@ class PhWheel{
     });
   }
   idx(rot){const TAU=Math.PI*2,pa=((-Math.PI/2-rot)%TAU+TAU)%TAU;return this.w.arcs.findIndex(a=>pa>=a.a0&&pa<a.a1)}
-  async spin(){
+  async spin(force){
     await this.ready;const sc=this.sc,TAU=Math.PI*2;this.idle.stop();
-    const arcs=this.w.arcs,ch=wpick(arcs.map(a=>({w:a.s.w,a}))).a;
+    const arcs=this.w.arcs,ch=force?(arcs.find(a=>a.s===force)||arcs[0]):decide(arcs);
     const land=ch.a0+(ch.a1-ch.a0)*rnd(.12,.88),cur=((this.img.rotation%TAU)+TAU)%TAU;
     let target=((-Math.PI/2-land)%TAU+TAU)%TAU,delta=target-cur;if(delta<0)delta+=TAU;delta+=TAU*rint(6,8);
     const start=this.img.rotation;let last=this.idx(start);
@@ -396,18 +403,29 @@ class PhWheel{
 }
 function spinOverlay({kicker,title,sub="",segs,icon="ball"}){
   return new Promise(resolve=>{
-    const D=Math.round(Math.min(window.innerWidth*.88,360));
-    const o=overlay(`<div class="center"><div class="wk">${kicker}</div><h2 style="margin-top:6px">${title}</h2>${sub?`<div class="sub" style="margin-top:6px">${sub}</div>`:""}</div>
+    const D=Math.round(Math.min(window.innerWidth*.88,360)),tot=segs.reduce((a,x)=>a+x.w,0),cheat=cheatOn();
+    const o=overlay(`<div class="center"><div class="wk">${kicker}${cheat?"  /  CHEAT MODE":""}</div><h2 style="margin-top:6px">${title}</h2>${sub?`<div class="sub" style="margin-top:6px">${sub}</div>`:""}</div>
       <div class="wbox2" id="wh" style="width:${D}px;height:${D+46}px"><div class="whub" style="top:${40+D/2-8}px">${ic(icon,30)}</div></div>
-      <div class="wres" id="wres"></div><button class="btn amber" id="spin">Spin</button>`,"full");
-    const wheel=new PhWheel($("#wh",o),segs,D),b=$("#spin",o);
-    b.onclick=async()=>{
-      b.disabled=true;b.textContent="Spinning";
-      const seg=await wheel.spin();
-      $("#wres",o).innerHTML=`<div class="big">${seg.team?crest(seg.team,38):""}<span>${esc(seg.label)}</span></div>${seg.desc?`<div class="sm">${seg.desc}</div>`:""}`;
-      b.disabled=false;b.textContent="Continue";b.className="btn";
-      b.onclick=()=>{closeOv(o);setTimeout(()=>wheel.destroy(),400);resolve(seg)};
+      <div class="wres" id="wres"></div><button class="btn amber" id="spin">Spin</button>
+      ${cheat?`<div class="chrow"><button class="chip" id="rspin" style="display:none">Respin</button><button class="chip" id="pickb">Choose result</button></div><div class="pickbox" id="pickbox">${segs.map((x,i)=>`<button data-pk="${i}">${x.team?crest(x.team,24):""}<span style="flex:1">${esc(x.label)}</span><span class="sub">${Math.round(x.w/tot*100)}%</span></button>`).join("")}</div>`:""}
+      <details class="odds"><summary>Show odds</summary>${segs.map(x=>`<div class="or"><span>${esc(x.label)}</span><i><b style="width:${Math.max(3,x.w/tot*100)}%;background:${x.col||"var(--ac)"}"></b></i><em>${Math.round(x.w/tot*100)}%</em></div>`).join("")}</details>`,"full");
+    const wheel=new PhWheel($("#wh",o),segs,D),b=$("#spin",o);let busy=false,final=null;
+    const lock=v=>{busy=v;b.disabled=v;["rspin","pickb"].forEach(k=>{const e=$("#"+k,o);if(e)e.disabled=v})};
+    const run=async force=>{
+      if(busy)return;lock(true);b.textContent="Spinning";$("#wres",o).innerHTML="";
+      if(cheat)$("#pickbox",o).style.display="none";
+      const seg=await wheel.spin(force);final=seg;
+      $("#wres",o).innerHTML=`<div class="big">${seg.team?crest(seg.team,38):""}<span>${esc(seg.label)}</span></div>${seg.desc?`<div class="sm">${seg.desc}</div>`:""}<div class="sm" style="opacity:.7">${Math.round(seg.w/tot*100)}% chance</div>`;
+      lock(false);b.textContent="Continue";b.className="btn";
+      b.onclick=()=>{closeOv(o);setTimeout(()=>wheel.destroy(),400);resolve(final)};
+      const rs=$("#rspin",o);if(rs)rs.style.display="";
     };
+    b.onclick=()=>run();
+    if(cheat){
+      $("#rspin",o).onclick=()=>{b.className="btn amber";run()};
+      $("#pickb",o).onclick=()=>{const pb=$("#pickbox",o);pb.style.display=pb.style.display==="block"?"none":"block"};
+      $$("[data-pk]",o).forEach(x=>x.onclick=()=>{b.className="btn amber";run(segs[+x.dataset.pk])});
+    }
   });
 }
 
@@ -500,6 +518,7 @@ function home(){
       <div class="mbody"><div class="mwrap">${PACKS.map((k,i)=>`<button class="mopt ${k.id===PACK.id?"on":""}" data-pk="${k.id}" style="--i:${i}"><span class="mdot">${k.id===PACK.id?ic("check",16):""}</span><span><b>${esc(k.name)}</b><small>${esc(k.desc)}</small><em>${k.clubs.toLocaleString()} clubs  /  ${k.logos.toLocaleString()} logos</em></span></button>`).join("")}</div></div></div>
     ${sv?`<button class="menu main" id="cont"><span class="mi">${ic("play",22)}</span><div><b>CONTINUE CAREER</b><span>${esc(sv.name)}  /  ${esc(BYID[sv.club].n)}  /  Season ${sv.season}</span></div></button>`:""}
     <button class="menu ${sv?"":"main"}" id="new"><span class="mi">${ic("plus",22)}</span><div><b>CREATE NEW PLAYER</b><span>Start a fresh career journey</span></div></button>
+    <button class="menu" id="chtb"><span class="mi">${ic("bolt",22)}</span><div><b>CHEAT MODE</b><span id="chtv">${cheatOn()?"On: respin and choose any result":"Off"}</span></div></button>
     <button class="menu" id="hofb" ${hof.length?"":"disabled"}><span class="mi">${ic("trophy",22)}</span><div><b>HALL OF FAME</b><span>${hof.length?hof.length+" retired legends":"Retired legends appear here"}</span></div></button>
     <div id="hofbox" class="card" style="display:none">${hof.slice(0,10).map((h,i)=>{const t=BYID[h.club];return `<div class="res"><b style="width:20px">${i+1}</b>${t?crest(t,24):""}<span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(h.name)}</b> <span class="sub">${h.pos}  ${h.trophies} trophies</span></span><b style="color:var(--ac2)">${h.grade}</b></div>`}).join("")}</div>
     <div class="status"><i></i>OFFLINE READY  /  ${esc(PACK.name.toUpperCase())}</div>`);
@@ -508,6 +527,7 @@ function home(){
     try{localStorage.setItem("spinfc_pack",b.dataset.pk)}catch(e){}b.classList.add("on");toast("Loading datapack");setTimeout(()=>location.reload(),350)});
   $("#new").onclick=()=>{NEW=null;createFlow(1)};
   if(sv)$("#cont").onclick=()=>{S=sv;replayX();mount();afterWeek()};
+  $("#chtb").onclick=()=>{store.set("spinfc_cheat",!cheatOn());$("#chtv").textContent=cheatOn()?"On: respin and choose any result":"Off";toast(cheatOn()?"Cheat mode on":"Cheat mode off")};
   $("#hofb").onclick=()=>{const b=$("#hofbox");b.style.display=b.style.display==="none"?"block":"none"};
 }
 
@@ -591,9 +611,9 @@ function leaguePeers(c){
   return L;
 }
 function setupSeason(){
-  const c=BYID[S.club],L=leaguePeers(c),others=L.filter(t=>t.id!==c.id),avg=L.reduce((a,t)=>a+t.s,0)/L.length;
-  S.league=L.map(t=>t.id);S.ppg={};others.forEach(t=>S.ppg[t.id]=clamp(1.35+(t.s-avg)*.055+rnd(-.4,.4),.45,2.7));
-  const fx=[];others.forEach(t=>{fx.push({o:t.id,h:1});fx.push({o:t.id,h:0})});S.fixtures=shuffle(fx);S.total=S.fixtures.length;
+  const c=BYID[S.club];let L=leaguePeers(c);
+  if(L.length%2){const drop=L.filter(t=>t.id!==c.id).sort((a,b)=>a.s-b.s)[0];L=L.filter(t=>t!==drop)}
+  S.league=L.map(t=>t.id);S.fixtures=initSim(0);S.total=S.fixtures.length;
   S.week=1;S.results=[];S.sel=null;S.selW=0;S.ss={apps:0,g:0,a:0,cs:0,r:[],pts:0,w:0,d:0,l:0,gf:0,ga:0,y:{apps:0,g:0,a:0,r:[]}};S.ev1=S.ev2=0;S.injW=0;S.negDone=false;
 }
 function startCareer(n,tr){
@@ -689,6 +709,63 @@ function nwg(sc,v){const b=NB[sc],f=x=>x.replace(/\{(\w+)\}/g,(m,k)=>v[k]!=null?
 function nw(sc,v){const o=nwg(sc,v);news(o.t,o.src,NCAT[sc]||"");o.k=NCAT[sc]||"";return o}
 const NEWS_COUNT=Object.values(NB).reduce((a,b)=>a+b.h.length*b.t.length,0);
 
+/* ============ SEASON SIMULATION ENGINE ============ */
+/* Full double round-robin for every club in your league, simulated round by round.
+   Team strength is rating plus a drifting form value; goals are Poisson draws; scorers come from real squads. */
+function initSim(played){
+  const ids=S.league.slice(),n=ids.length,R=[];let a=ids.slice();
+  for(let r=0;r<n-1;r++){const m=[];for(let i=0;i<n/2;i++){let h=a[i],b=a[n-1-i];if((r+i)%2)[h,b]=[b,h];m.push([h,b])}R.push(m);a=[a[0],a[n-1],...a.slice(1,n-1)]}
+  const rounds=R.concat(R.map(m=>m.map(([h,b])=>[b,h])));
+  const tbl={},fm={};ids.forEach(id=>{tbl[id]={p:0,w:0,d:0,l:0,gf:0,ga:0,pts:0};fm[id]=rnd(-3,3)});
+  S.sim={rounds,tbl,fm,sc:{},res:rounds.map(()=>[])};
+  for(let r=0;r<Math.min(played,rounds.length);r++)simRound(r,false);
+  if(played>0){const ss=S.ss;S.sim.tbl[S.club]={p:ss.w+ss.d+ss.l,w:ss.w,d:ss.d,l:ss.l,gf:ss.gf,ga:ss.ga,pts:ss.pts}}
+  return rounds.map(m=>{const x=m.find(q=>q[0]===S.club||q[1]===S.club);return{o:x[0]===S.club?x[1]:x[0],h:x[0]===S.club?1:0}});
+}
+function recordMatch(r,h,a,hg,ag){
+  const T=S.sim.tbl,H=T[h],A=T[a];if(!H||!A)return;
+  H.p++;A.p++;H.gf+=hg;H.ga+=ag;A.gf+=ag;A.ga+=hg;
+  if(hg>ag){H.w++;A.l++;H.pts+=3}else if(hg<ag){A.w++;H.l++;A.pts+=3}else{H.d++;A.d++;H.pts++;A.pts++}
+  const f=S.sim.fm;f[h]=clamp(f[h]*.97+(hg>ag?.35:hg<ag?-.35:0),-5,5);f[a]=clamp(f[a]*.97+(ag>hg?.35:ag<hg?-.35:0),-5,5);
+  S.sim.res[r].push([h,a,hg,ag]);
+}
+function addGoals(id,n){
+  const sq=id===S.club?S.sq.map(p=>[p.n,p.g,p.o]):(BYID[id].sq||[]);if(!sq.length||n<=0)return;
+  const W=sq.map(q=>({w:({FWD:6,MID:2.5,DEF:.7,GK:0}[q[1]]||0)*Math.pow(q[2]/70,3),n:q[0]}));
+  for(let i=0;i<n;i++){const q=wpick(W);if(q.w>0){const k=id+"|"+q.n;S.sim.sc[k]=(S.sim.sc[k]||0)+1}}
+}
+function simRound(r,skipUser){
+  for(const[h,a]of S.sim.rounds[r]){
+    if(skipUser&&(h===S.club||a===S.club))continue;
+    const[hg,ag]=teamScore({s:BYID[h].s+S.sim.fm[h]},{s:BYID[a].s+S.sim.fm[a]},true);
+    recordMatch(r,h,a,hg,ag);addGoals(h,hg);addGoals(a,ag);
+  }
+}
+function afterUserMatch(r,fx,gf,ga,g){
+  if(!S.sim||!S.sim.rounds[r])return;
+  const h=fx.h?S.club:fx.o,a=fx.h?fx.o:S.club;
+  recordMatch(r,h,a,fx.h?gf:ga,fx.h?ga:gf);
+  addGoals(S.club,Math.max(0,gf-g));if(g)S.sim.sc[S.club+"|"+S.name]=(S.sim.sc[S.club+"|"+S.name]||0)+g;
+  addGoals(fx.o,ga);simRound(r,true);
+}
+function topScorers(n=20){return Object.entries(S.sim.sc).map(([k,v])=>{const i=k.indexOf("|");return{id:k.slice(0,i),n:k.slice(i+1),g:v}}).sort((a,b)=>b.g-a.g).slice(0,n)}
+function roundsPage(){
+  let r=Math.max(0,Math.min(S.week-2,S.sim.rounds.length-1));
+  const draw=o=>{const box=$("#rb",o),played=S.sim.res[r]&&S.sim.res[r].length,list=played?S.sim.res[r]:S.sim.rounds[r].map(([h,a])=>[h,a,null,null]);
+    box.innerHTML=`<div class="between" style="margin-bottom:12px"><button class="chip sm" id="rp1">Previous</button><b>Round ${r+1} of ${S.sim.rounds.length}</b><button class="chip sm" id="rn1">Next</button></div>
+    <div class="card">${list.map(([h,a,hg,ag])=>`<div class="res" style="${h===S.club||a===S.club?"background:rgba(139,123,255,.14);border-radius:12px;padding:8px":""}"><span style="flex:1;text-align:right;font-size:13px"><button data-club="${h}" style="background:none;border:0;color:inherit;font-weight:700">${esc(BYID[h].ab)}</button></span><b style="min-width:54px;text-align:center;color:var(--ac2)">${hg==null?"v":hg+" - "+ag}</b><span style="flex:1;font-size:13px"><button data-club="${a}" style="background:none;border:0;color:inherit;font-weight:700">${esc(BYID[a].ab)}</button></span></div>`).join("")}</div>`;
+    $("#rp1",box).onclick=()=>{r=Math.max(0,r-1);draw(o)};$("#rn1",box).onclick=()=>{r=Math.min(S.sim.rounds.length-1,r+1);draw(o)};
+  };
+  openPage("Rounds","Results and fixtures",'<div id="rb"></div>',o=>draw(o));
+}
+function scorersPage(){
+  const L=topScorers();
+  openPage("Top scorers",esc(leagueName(BYID[S.club])),`<div class="card">${L.length?L.map((x,i)=>`<button class="res" data-club="${x.id}" style="width:100%;text-align:left;background:none;border:0;color:inherit;${x.n===S.name&&String(x.id)===String(S.club)?"background:rgba(139,123,255,.14);border-radius:12px;":""}"><b style="width:26px;color:var(--mut)">${i+1}</b>${crest(BYID[x.id],26)}<span style="flex:1"><b>${esc(x.n)}</b><div class="sub">${esc(BYID[x.id].n)}</div></span><b style="color:var(--ac2)">${x.g}</b></button>`).join(""):'<div class="sub">No goals yet.</div>'}</div>`);
+}
+function tablePage(){
+  const tb=table(),n=tb.length,eu=Math.max(2,Math.round(n*.2)),rel=Math.max(2,Math.round(n*.15));
+  openPage("League table",esc(leagueName(BYID[S.club])),`<div class="card" style="padding:10px 8px"><table style="width:100%"><tr><th>#</th><th>Club</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr>${tb.map((r,i)=>`<tr class="${r.id===S.club?"me":""}" data-club="${r.id}" style="border-left:3px solid ${i<eu?"var(--ok)":i>=n-rel?"var(--bad)":"transparent"}"><td>${i+1}</td><td><span class="fx">${crest(r.t,18)}<span style="font-size:12px">${esc(r.t.ab||r.t.n)}</span></span></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf-r.ga>0?"+":""}${r.gf-r.ga}</td><td><b>${r.pts}</b></td></tr>`).join("")}</table></div><div class="sub" style="padding:4px 8px"><span style="color:var(--ok)">Green</span>: continental places  /  <span style="color:var(--bad)">Red</span>: relegation zone</div>`);
+}
 /* ============ CALENDAR, WINDOWS, AI MARKET ============ */
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 function dateOf(w){if(w>S.total)return new Date(Date.UTC(S.year+1,5,15));const d=new Date(Date.UTC(S.year,7,10));d.setUTCDate(d.getUTCDate()+Math.round((w-1)*280/Math.max(S.total,1)));return d}
@@ -790,10 +867,10 @@ function autoWeek(fx,opp){
   if(k==="RES"){applyResult(fx,null,"dnp");applyYouth(wpick(perfSegs({s:opp.s-10},"RES")))}
   else applyResult(fx,wpick(perfSegs(opp,k)),"played");
 }
-function table(){const w=S.week-1;const rows=S.league.map(id=>({id,t:BYID[id],pts:id===S.club?S.ss.pts:Math.round(S.ppg[id]*w)}));rows.sort((a,b)=>b.pts-a.pts||b.t.s-a.t.s);return rows}
+function table(){return S.league.map(id=>({id,t:BYID[id],...S.sim.tbl[id]})).sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf||b.t.s-a.t.s)}
 
 /* ============ CLUB, MANAGER, HISTORY, LEAGUE PAGES ============ */
-document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-club]");if(b&&S){e.stopPropagation();clubPage(+b.dataset.club)}},true);
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-club]");if(b&&S){e.stopPropagation();clubPage(b.dataset.club)}},true);
 const careerRows=c=>c&&c.length?`<table><tr><th>Club</th><th>From</th><th>To</th></tr>${c.map(r=>`<tr><td>${esc(r[0])}</td><td>${r[1]||"-"}</td><td>${r[2]||"now"}</td></tr>`).join("")}</table>`:"";
 function playerPage(p,t){
   openPage(esc(p.n),`${esc(t.n)}  /  ${p.pl||p.g}`,`<div class="card"><div class="stats4"><div><b>${p.o}</b><span>OVR</span></div><div><b>${p.pot||"-"}</b><span>POT</span></div><div><b>${p.age}</b><span>Age</span></div><div><b>${p.num||"-"}</b><span>No.</span></div></div>
@@ -819,7 +896,7 @@ function squadPage(t,own){
   return Object.keys(GRPN).map(g=>{const L=sq.filter(p=>p.g===g).sort((a,b)=>b.o-a.o);return L.length?`<div class="card"><div class="lab">${GRPN[g]}</div>${L.map((p,i)=>`<button class="res" data-pi="${sq.indexOf(p)}" style="width:100%;text-align:left;background:none;border:0;color:inherit;${p.me?"background:rgba(139,123,255,.14);border-radius:12px;":""}"><b style="width:28px;color:var(--mut)">${p.num||""}</b><span style="flex:1"><b>${esc(p.n)}${p.me?" (you)":""}</b><div class="sub">${p.pl||g}  /  ${p.age}y${p.nat?"  /  "+esc(p.nat):""}</div></span><b>${p.o}</b></button>`).join("")}</div>`:""}).join("");
 }
 function clubPage(id){
-  const t=BYID[id],own=id===S.club;let tab="squad";
+  const t=BYID[id],own=String(id)===String(S.club);let tab="squad";
   const draw=o=>{const box=$("#cp",o);
     box.innerHTML=`<div class="row" style="margin-bottom:12px">${["squad","manager","history"].map(k=>`<button class="chip ${k===tab?"on":""}" data-tb="${k}" style="flex:1">${k[0].toUpperCase()+k.slice(1)}</button>`).join("")}</div>`+
      `<div class="card"><div class="fx">${crest(t,44)}<div><b>${esc(t.n)}</b><div class="sub">${esc(leagueName(t))}  /  ${TIER_NAME[t.t]}  /  Rating ${Math.round(t.s)}${t.st?"  /  "+esc(t.st):""}</div></div></div></div>`+
@@ -928,7 +1005,10 @@ function othersView(){
   <div class="lab" style="margin-top:22px">News, transfers and pathway</div>
   ${R("news","news","ok","The Football Gazette","League and player news","Live")}
   ${R("club","shield","ok","My club","Squad, manager and history")}
-  ${R("table","chart","","League table","Full standings this season")}
+  ${R("table","chart","","League table","Live standings, zones and form")}
+  ${R("cheat","bolt","am","Cheat mode",cheatOn()?"On: respin and choose results":"Off: tap to enable",cheatOn()?"On":"")}
+  ${R("rounds","grid","","Rounds","Every result and fixture in your league")}
+  ${R("scorers","ball","am","Top scorers","The golden boot race")}
   ${R("transfers","brief","am","Transfer desk",winState(S.week)?"Window open: offers and moves":"Window closed, reopens "+nextWin())}
   ${R("market","news","","Market news","Deals at other clubs")}
   ${R("request","swap","","Request transfer","Ask the board to listen to offers")}
@@ -949,7 +1029,10 @@ function bindView(){
 }
 function pageFor(k){
   const c=BYID[S.club];
-  if(k==="table"){const tb=table();openPage("League table",esc(leagueName(c)),`<div class="card"><table><tr><th>#</th><th>Club</th><th>Pts</th></tr>${tb.map((r,i)=>`<tr class="${r.id===S.club?"me":""}" data-club="${r.id}"><td>${i+1}</td><td><span class="fx">${crest(r.t,20)}<span>${esc(r.t.n)}</span></span></td><td>${r.pts}</td></tr>`).join("")}</table></div>`)}
+  if(k==="table")tablePage();
+  else if(k==="cheat"){store.set("spinfc_cheat",!cheatOn());toast(cheatOn()?"Cheat mode on":"Cheat mode off");showTab()}
+  else if(k==="rounds")roundsPage();
+  else if(k==="scorers")scorersPage();
   else if(k==="news")newsPage();
   else if(k==="winners")openPage("Past winners","Ballon d'Or and your honours",`<div class="card"><div class="lab">Ballon d'Or</div>${S.world.length?S.world.map(w=>`<div class="res"><b style="width:52px;color:var(--ac2)">${seasonLabel(w.y).slice(2)}</b>${crest(BYID[w.c],24)}<span style="flex:1"><b>${esc(w.n)}</b></span></div>`).join(""):'<div class="sub">The first winner is named at the end of the season.</div>'}</div>
     <div class="card"><div class="lab">Your trophy cabinet</div>${S.trophies.length?S.trophies.map(t=>`<div class="res">${ic("trophy",18)}<span style="flex:1">${esc(t.name)}</span><span class="sub">${seasonLabel(t.y).slice(2)}</span></div>`).join(""):'<div class="sub">Empty for now.</div>'}</div>`);
@@ -990,10 +1073,10 @@ function applyMove(o,mid){
   if(mid)relocate();
 }
 function relocate(){
-  const c=BYID[S.club],L=leaguePeers(c),others=L.filter(t=>t.id!==c.id),avg=L.reduce((a,t)=>a+t.s,0)/L.length,rem=S.total-(S.week-1);
-  S.league=L.map(t=>t.id);S.ppg={};others.forEach(t=>S.ppg[t.id]=clamp(1.35+(t.s-avg)*.055+rnd(-.4,.4),.45,2.7));
-  let fx=[];others.forEach(t=>{fx.push({o:t.id,h:1});fx.push({o:t.id,h:0})});fx=shuffle(fx).slice(0,rem);
-  S.fixtures=S.fixtures.slice(0,S.week-1).concat(fx);S.total=S.week-1+fx.length;
+  const c=BYID[S.club];let L=leaguePeers(c);
+  if(L.length%2){const drop=L.filter(t=>t.id!==c.id).sort((a,b)=>a.s-b.s)[0];L=L.filter(t=>t!==drop)}
+  S.league=L.map(t=>t.id);const played=S.week-1,past=S.fixtures.slice(0,played),nf=initSim(played);
+  S.fixtures=past.concat(nf.slice(played));S.total=S.fixtures.length;
 }
 async function reviewOffer(o){
   const t=BYID[o.id],loan=o.kind==="loan",pre=o.kind==="pre";
@@ -1114,6 +1197,7 @@ function applyResult(fx,seg,st){
   const played=st==="played"&&seg&&!seg.dnp;const ss=S.ss;
   if(played&&r)S.trust=clamp(S.trust+(r-6.8)*(S.sel&&S.sel.k==='XI'?2.2:3.2),0,100);
   const res={w:S.week,o:fx.o,h:fx.h,gf,ga,g,a,cs,r,st:played?"played":st==="inj"?"inj":"dnp"};
+  afterUserMatch(S.week-1,fx,gf,ga,g);
   S.results.push(res);ss.gf+=gf;ss.ga+=ga;ss.pts+=wl==="W"?3:wl==="D"?1:0;ss[wl.toLowerCase()]++;
   if(played){ss.apps++;ss.g+=g;ss.a+=a;ss.cs+=cs;ss.r.push(r);S.c.apps++;S.c.g+=g;S.c.a+=a;S.c.cs+=cs}
   S.money+=S.wage;if(S.injW>0)S.injW--;
@@ -1192,7 +1276,7 @@ async function endSeason(){
   const tro=[];
   crownChampions(c.lg,rank===1?c.id:null);
   if(rank===1){tro.push({name:leagueName(c)+" Title",type:"league",y:S.year,img:leagueOf(c)?.img});nw("champions",{c:c.n,lg:leagueName(c)})}
-  await ask({team:c,title:`Season review  ${seasonLabel(S.year)}`,body:`Finished <b>${ord(rank)}</b> with ${ss.pts} points<br>${ss.apps} apps  /  ${ss.g} goals  /  ${ss.a} assists  /  avg ${avg.toFixed(1)}${rank===1?`<br><b style="color:var(--ac2)">League champions</b>`:""}`});
+  const ts=topScorers(1)[0];await ask({team:c,title:`Season review  ${seasonLabel(S.year)}`,body:`Champions <b>${esc(tb[0].t.n)}</b>${ts?`  /  Top scorer ${esc(ts.n)} (${ts.g})`:""}<br>Finished <b>${ord(rank)}</b> with ${ss.pts} points<br>${ss.apps} apps  /  ${ss.g} goals  /  ${ss.a} assists  /  avg ${avg.toFixed(1)}${rank===1?`<br><b style="color:var(--ac2)">League champions</b>`:""}`});
   /* progression */
   const age=S.age;let w=age<=21?[10,18,22,18,8,2,1]:age<=25?[5,12,20,22,15,4,2]:age<=29?[2,6,14,24,28,10,4]:age<=32?[0,1,4,12,26,34,18]:[0,0,2,6,18,40,34];
   const D=[4,3,2,1,0,-1,-2],N=["Breakthrough","Strong growth","Steady growth","Small gain","Stagnation","Decline","Slump"],f=(avg-6.8)*.35+(age<=25?(clamp((ss.apps+ss.y.apps*.5)/Math.max(1,S.total),0,1)-.45)*.5:0);

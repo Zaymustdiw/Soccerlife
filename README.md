@@ -1,6 +1,6 @@
 # Soccerlife — Spin FC
 
-A spin-the-wheel football career game. Spin for your talent and academy club, then spin each season for form, career events and trophies, using a database of 2,748 real clubs with crests and squads.
+A spin-the-wheel football career game with a 3-step player creator (identity, playstyle, club). Pick a club from the top 5 leagues, search any of 2,748 real clubs, or get a random club. Then spin each season for form, events and trophies.
 
 ## Install on Android (direct APK)
 1. On your phone, download **[SpinFC.apk](https://github.com/Zaymustdiw/soccerlife/raw/main/SpinFC.apk)**.

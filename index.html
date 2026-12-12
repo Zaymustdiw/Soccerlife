@@ -151,6 +151,18 @@ td:nth-child(2),th:nth-child(2){text-align:left}tr.me td{background:#8b7bff1c;fo
 .res{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13.5px}.res:last-child{border:0}
 .wl{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0}
 .wl.W{background:#38d9a026;color:var(--ok)}.wl.D{background:#ffb54724;color:var(--ac2)}.wl.L{background:#ff5d7326;color:var(--bad)}.wl.N{background:var(--s3);color:var(--mut)}
+.nf-top{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none}.nf-top::-webkit-scrollbar{display:none}
+.nf-top .chip{white-space:nowrap;flex-shrink:0;padding:9px 16px;font-size:13px}
+.hero-n{position:relative;border-radius:22px;padding:18px;margin-bottom:12px;background:linear-gradient(140deg,#2a2160,#14172a 60%,#3a2a12);border:1px solid var(--line);overflow:hidden;animation:pop .5s var(--ease)}
+.hero-n:after{content:"";position:absolute;right:-40px;top:-40px;width:140px;height:140px;border-radius:50%;background:radial-gradient(var(--ac),transparent 70%);opacity:.35}
+.hero-n .k{font-size:11px;letter-spacing:2px;color:var(--ac2);font-weight:700;margin-bottom:8px}.hero-n h3{font-size:19px;line-height:1.3;margin:0 0 10px;position:relative}
+.nc{display:flex;gap:12px;padding:14px;margin-bottom:10px;background:var(--s1);border:1px solid var(--line);border-radius:18px;animation:pop .4s var(--ease) both}
+.nc .av{flex-shrink:0;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
+.nc b.src{font-size:13px}.nc .meta{color:var(--mut);font-size:11.5px;margin-top:1px}.nc p{margin:7px 0 0;font-size:14px;line-height:1.45}
+.nc .cat{display:inline-block;margin-top:8px;font-size:10.5px;letter-spacing:1px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--s3);color:var(--mut)}
+.nc .cat.t{color:var(--info)}.nc .cat.h{color:var(--ac2)}.nc .cat.m{color:var(--ok)}.nc .cat.d{color:var(--ac)}
+.hl{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.35;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;color:inherit}.hl:last-child{border-bottom:0}
+.hl .av{width:28px;height:28px;font-size:10px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;flex-shrink:0}
 .news{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4}.news:last-child{border:0}.news small{display:block;color:var(--mut);font-size:11px;letter-spacing:1px;margin-bottom:3px}
 .qr{overflow:auto;display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--tx);color:#10131c;padding:11px 18px;border-radius:14px;font-weight:700;font-size:14px;z-index:99;animation:pop .35s var(--ease)}
@@ -597,7 +609,11 @@ function startCareer(n,tr){
   setupSeason();news(`${S.name} joins the ${club.n} academy.`);NEW=null;save();mount();
 }
 const save=()=>store.set(SAVEKEY,S);
-function news(t,src){S.news.unshift({s:S.season,w:S.week,t,src:src||"",d:S.total?(S.week>S.total?"Summer":dtxt(S.week)):""});if(S.news.length>120)S.news.length=120}
+const NCAT={signed:"t",rumour:"t",loan:"t",pre:"t",ai:"t",deadline:"t",open:"t",released:"t",formgood:"m",formbad:"m",benched:"m",promoted:"m",injury:"m",captain:"m",callup:"m",award:"h",trophy:"h",champions:"h",potup:"d",potdown:"d",renewal:"d"};
+const NCATN={t:"Transfers",m:"Matches",h:"Honours",d:"Development"};
+const avc=n=>{let h=0;for(const c of n||"x")h=(h*31+c.charCodeAt(0))%360;return `hsl(${h} 55% 42%)`};
+const avi=n=>{const w=(n||"?").replace(/,.*/,"").split(/\s+/).filter(Boolean);return ((w[0]||"?")[0]+(w[1]?w[1][0]:"")).toUpperCase()};
+function news(t,src,k){S.news.unshift({s:S.season,w:S.week,t,src:src||"",k:k||"",d:S.total?(S.week>S.total?"Summer":dtxt(S.week)):""});if(S.news.length>120)S.news.length=120}
 const attrKeys=()=>Object.keys(PROF[S.pos]);
 const attr=k=>clamp(S.ovr+S.aoff[k],20,99);
 /* ============ NEWS BANK (fictional in-game headlines; outlet and reporter names are used as flavour only) ============ */
@@ -670,7 +686,7 @@ released:{s:SRC.gen,
  t:["It is a mutual decision.","He seeks a new challenge.","The transfer is set to be completed soon.","He thanks the fans for their support."]},
 };
 function nwg(sc,v){const b=NB[sc],f=x=>x.replace(/\{(\w+)\}/g,(m,k)=>v[k]!=null?v[k]:m);return{t:f(pick(b.h))+" "+f(pick(b.t)),src:pick(b.s)}}
-function nw(sc,v){const o=nwg(sc,v);news(o.t,o.src);return o}
+function nw(sc,v){const o=nwg(sc,v);news(o.t,o.src,NCAT[sc]||"");o.k=NCAT[sc]||"";return o}
 const NEWS_COUNT=Object.values(NB).reduce((a,b)=>a+b.h.length*b.t.length,0);
 
 /* ============ CALENDAR, WINDOWS, AI MARKET ============ */
@@ -718,7 +734,7 @@ function aiTransfers(n){
     if(!applyX(x,true))continue;
     (S.xf=S.xf||[]).push(x);if(S.xf.length>400)S.xf.shift();
     const o=nwg("ai",{p:p[0],c:B.n,o:Sl.n,fee:fmtFee(fee)});o.d=x.d;(S.mkt=S.mkt||[]).unshift(o);if(S.mkt.length>60)S.mkt.length=60;
-    if(fee>=40)news(o.t,o.src);made++;
+    o.k="t";if(fee>=40)news(o.t,o.src,"t");made++;
   }
 }
 async function tick(pw){
@@ -871,7 +887,8 @@ function hubView(){
     <div class="between" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"><span class="sub">Manager trust</span><b>${Math.round(S.trust)} / 100</b></div><div class="bar" style="margin-top:6px"><i style="width:${Math.round(S.trust)}%"></i></div>
     <div class="sub center" style="margin-top:12px">Contract ${S.yrs}y  /  ${money(S.wage)} per week${S.pend?`  /  ${S.pend.kind==="loan"?"Loan to":"Moving to"} ${esc(BYID[S.pend.id].n)} in summer`:""}</div></div>
   <div class="grid2" style="margin-top:12px"><button class="mini" data-go="table"><div class="l">${ic("chart",14)} League table</div><b>${ord(rank)} place</b><span class="sub">${ss.pts} pts  /  ${ss.w}W ${ss.d}D ${ss.l}L</span></button>
-    <button class="mini" data-go="news"><div class="l">${ic("news",14)} Gazette</div><b style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${S.news[1]?esc(S.news[1].t):S.news[0]?esc(S.news[0].t):"No news yet"}</b></button></div>`;
+    <button class="mini" data-go="news"><div class="l">${ic("news",14)} Gazette</div><b style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${S.news[1]?esc(S.news[1].t):S.news[0]?esc(S.news[0].t):"No news yet"}</b></button></div>
+  ${S.news.length?`<div class="card" style="margin-top:12px"><div class="between"><span class="lab" style="margin:0">Headlines</span><button class="chip sm" data-go="news">See all</button></div>${S.news.slice(0,3).map(n=>`<button class="hl" data-go="news"><span class="av" style="background:${avc(n.src||"Match report")}">${esc(avi(n.src||"Match report"))}</span><span><b style="font-size:12px;color:var(--mut)">${esc(n.src||"Match report")}</b><br>${esc(n.t)}</span></button>`).join("")}</div>`:""}`;
 }
 
 /* ============ MATCH TAB ============ */
@@ -933,7 +950,7 @@ function bindView(){
 function pageFor(k){
   const c=BYID[S.club];
   if(k==="table"){const tb=table();openPage("League table",esc(leagueName(c)),`<div class="card"><table><tr><th>#</th><th>Club</th><th>Pts</th></tr>${tb.map((r,i)=>`<tr class="${r.id===S.club?"me":""}" data-club="${r.id}"><td>${i+1}</td><td><span class="fx">${crest(r.t,20)}<span>${esc(r.t.n)}</span></span></td><td>${r.pts}</td></tr>`).join("")}</table></div>`)}
-  else if(k==="news")openPage("News wire","Latest stories",`<div class="card">${S.news.map(n=>`<div class="news"><small>${n.d?esc(n.d)+"  /  ":""}SEASON ${n.s}  /  WEEK ${n.w}${n.src?"  /  "+esc(n.src):""}</small>${esc(n.t)}</div>`).join("")||'<div class="sub">Nothing yet</div>'}</div>`);
+  else if(k==="news")newsPage();
   else if(k==="winners")openPage("Past winners","Ballon d'Or and your honours",`<div class="card"><div class="lab">Ballon d'Or</div>${S.world.length?S.world.map(w=>`<div class="res"><b style="width:52px;color:var(--ac2)">${seasonLabel(w.y).slice(2)}</b>${crest(BYID[w.c],24)}<span style="flex:1"><b>${esc(w.n)}</b></span></div>`).join(""):'<div class="sub">The first winner is named at the end of the season.</div>'}</div>
     <div class="card"><div class="lab">Your trophy cabinet</div>${S.trophies.length?S.trophies.map(t=>`<div class="res">${ic("trophy",18)}<span style="flex:1">${esc(t.name)}</span><span class="sub">${seasonLabel(t.y).slice(2)}</span></div>`).join(""):'<div class="sub">Empty for now.</div>'}</div>`);
   else if(k==="leagues"){const keys=Object.keys(LEAGUES);openPage("Other leagues",`${keys.length} leagues`,`<div class="card">${keys.map(kk=>{const L=LEAGUES[kk],tops=TEAMS.filter(t=>t.lg===kk).slice(0,4);return `<button class="res" data-lg="${kk}" style="width:100%;text-align:left;background:none;border:0;color:inherit"><img class="lgi" style="height:28px" src="${L.img}" alt=""><span style="flex:1"><b>${titleCase(L.n)}</b><div class="sub">${tops.map(t=>esc(t.n)).join(", ")}</div></span>${ic("chev",16)}</button>`}).join("")}</div>`,o=>$$("[data-lg]",o).forEach(b=>b.onclick=()=>leaguePage(b.dataset.lg)))}
@@ -1018,7 +1035,19 @@ function transferDesk(){
     $("#mk",o).onclick=()=>{closeOv(o);marketPage()};
   });
 }
-function marketPage(){openPage("Market news","Deals around the world",`<div class="card">${(S.mkt||[]).length?S.mkt.map(n=>`<div class="news"><small>${esc(n.d||"")}${n.src?"  /  "+esc(n.src):""}</small>${esc(n.t)}</div>`).join(""):'<div class="sub">No deals yet. The next window brings plenty.</div>'}</div>`)}
+function newsCard(n,i){const src=n.src||"Match report",k=n.k||"";return `<div class="nc" style="animation-delay:${Math.min(i,10)*.04}s"><div class="av" style="background:${avc(src)}">${esc(avi(src))}</div><div style="min-width:0"><b class="src">${esc(src)}</b><div class="meta">${esc(n.d||"")}${n.d?"  /  ":""}Season ${n.s||S.season}, week ${n.w||""}</div><p>${esc(n.t)}</p>${k?`<span class="cat ${k}">${NCATN[k].toUpperCase()}</span>`:""}</div></div>`}
+function newsPage(){
+  let f="all";
+  const items=()=>{const all=[...S.news,...(S.mkt||[]).filter(m=>!S.news.some(n=>n.t===m.t)).map(m=>({...m,k:"t",s:S.season,w:""}))];return f==="all"?S.news:all.filter(n=>n.k===f)};
+  const draw=o=>{const L=items(),top=L[0],box=$("#nb",o);
+    box.innerHTML=`<div class="nf-top">${[["all","All"],["t","Transfers"],["m","Matches"],["h","Honours"],["d","Development"]].map(([k,l])=>`<button class="chip ${k===f?"on":""}" data-f="${k}">${l}</button>`).join("")}</div>
+     ${top?`<div class="hero-n"><div class="k">TOP STORY  /  ${esc(top.src||"Match report")}</div><h3>${esc(top.t)}</h3><span class="sub">${esc(top.d||"")}</span></div>`:""}
+     ${L.slice(1,60).map(newsCard).join("")||(top?"":'<div class="card"><div class="sub">No stories in this section yet.</div></div>')}`;
+    $$("[data-f]",box).forEach(b=>b.onclick=()=>{f=b.dataset.f;draw(o)});
+  };
+  openPage("The Football Gazette","Headlines from around the game",'<div id="nb"></div>',o=>draw(o));
+}
+function marketPage(){openPage("Market news","Deals around the world",`<div>${(S.mkt||[]).length?S.mkt.map((n,i)=>newsCard({...n,k:"t"},i)).join(""):'<div class="sub">No deals yet. The next window brings plenty.</div>'}</div>`)}
 async function explorePre(){
   if(S.pend){toast("You already agreed a move");return}
   const seg=await spinOverlay({kicker:"Pre-contract",title:"Free agent talks",sub:"Contract expiring: who wants you?",icon:"pen",segs:[{label:"Clubs interested",w:5,col:"#16b3a6",ok:1,desc:"Several want you."},{label:"Quiet market",w:2,col:"#3b4560",desc:"No takers yet."}]});

@@ -298,12 +298,22 @@ function parentOf(t){
   PAR[t.id]=r?r.id:null;return r}
 const isBteam=t=>!!parentOf(t);
 const affil=(a,b)=>{const pa=parentOf(a),pb=parentOf(b);return !!((pa&&pa.id===b.id)||(pb&&pb.id===a.id)||(pa&&pb&&pa.id===pb.id))};
-const D1={};
-function d1(c){
-  if(c.id in D1)return D1[c.id];
-  if(!D1.__b){D1.__b=1;const g={};TEAMS.forEach(t=>{if(!t.c||!t.lg||isBteam(t))return;const k=t.tf||(t.c+"|"+t.lg);(g[k]=g[k]||[]).push(t)});
-    for(const k in g){g[k].sort((a,b)=>b.s-a.s);g[k].forEach((t,i)=>{D1[t.id]=TOP5C.has(t.c)?!!t.tf||["liv","nfo","wol","mars","rei","lec"].includes(t.id):i<20})}}
-  return !!D1[c.id]}
+/* ---- divisions: every country is split into levels by strength; levels change through promotion and relegation ---- */
+const FIX6=new Set(["liv","nfo","wol","mars","rei","lec"]);
+let LV0=null;
+function baseLevels(){
+  LV0={};const byc={};TEAMS.forEach(t=>{if(t.c)(byc[t.c]=byc[t.c]||[]).push(t)});
+  for(const c in byc){
+    const L=byc[c].slice().sort((a,b)=>b.s-a.s);let sz=20,ord=L;
+    if(TOP5C.has(c)){const top=L.filter(t=>t.tf||FIX6.has(t.id)),tfn=L.filter(t=>t.tf).length;sz=(c==="Germany"||c==="France")?18:20;const d=top.slice(0,sz),set=new Set(d);ord=d.concat(L.filter(t=>!set.has(t)))}
+    let i=0,lv=0;while(i<ord.length){const take=Math.min(lv===0?sz:20,ord.length-i);for(let k=0;k<take;k++)LV0[ord[i+k].id]=lv;i+=take;lv++}
+  }
+}
+function levelOf(t){if(!LV0)baseLevels();const o=typeof S!=="undefined"&&S&&S.lv?S.lv[t.id]:undefined;return o!==undefined?o:(LV0[t.id]||0)}
+const maxLevel=c=>{if(!LV0)baseLevels();let m=0;TEAMS.forEach(t=>{if(t.c===c&&levelOf(t)>m)m=levelOf(t)});return m};
+function d1(c){return !!c.c&&levelOf(c)===0&&!isBteam(c)}
+const DIVN={England:["Premier League","Championship","League One","League Two","National League"],Spain:["La Liga","Segunda Division","Primera Federacion","Segunda Federacion"],Germany:["Bundesliga","2. Bundesliga","3. Liga","Regionalliga"],Italy:["Serie A","Serie B","Serie C","Serie D"],France:["Ligue 1","Ligue 2","National","National 2"]};
+function divName(t){const lv=levelOf(t);const d=DIVN[t.c];return d&&d[lv]?d[lv]:(t.c||"League")+" Division "+(lv+1)}
 const BYTIER={1:[],2:[],3:[],4:[],5:[]};TEAMS.forEach(t=>BYTIER[t.t].push(t));
 const TIER_NAME={1:"Minnow",2:"Mid-table",3:"Established",4:"Big Club",5:"Elite Giant"};
 const SOUTH_AM=new Set(["Brazil","Argentina","Uruguay","Colombia","Chile","Paraguay","Ecuador","Peru","Bolivia","Venezuela"]);
@@ -367,7 +377,7 @@ function crest(team,px=32){
   return `<span class="fcrest" style="width:${px}px;height:${px}px;font-size:${Math.max(8,px/3.4)}px;background:linear-gradient(90deg,#${team.k} 50%,#${team.k2} 50%)">${esc(team.ab)}</span>`;
 }
 const leagueOf=t=>t&&t.lg&&LEAGUES[t.lg]?LEAGUES[t.lg]:null;
-const leagueName=t=>{const l=leagueOf(t);return l?titleCase(l.n):(t.c?t.c+" League":"League")};
+const leagueName=t=>{if(t.c&&levelOf(t)>0)return divName(t);const l=leagueOf(t);return l?titleCase(l.n):(t.c?t.c+" League":"League")};
 const clubLine=(t,px=22)=>`<span class="fx">${crest(t,px)}<span>${esc(t.n)}</span></span>`;
 function teamsNear(lo,hi,ex=[]){const E=new Set(ex);let r=TEAMS.filter(t=>t.s>=lo&&t.s<=hi&&!E.has(t.id)),w=0;while(r.length<8&&w<20){w++;lo-=1.5;hi+=1.5;r=TEAMS.filter(t=>t.s>=lo&&t.s<=hi&&!E.has(t.id))}return r}
 const dark=hex=>{const n=parseInt(hex,16),m=.62;const c=v=>Math.round(v*m+16*(1-m));return `rgb(${c(n>>16&255)},${c(n>>8&255)},${c(n&255)})`};
@@ -777,8 +787,9 @@ function clubSearch(onPick,title="Find any club"){
 /* ============ CAREER SETUP ============ */
 const wageFor=(ovr,t)=>Math.max(300,Math.round(2000*Math.exp((ovr-55)*.115)*(.55+(t.t||3)*.18)*(t.tf?1.1:1)/50)*50);
 function leaguePeers(c){
-  let L=c.tf?TEAMS.filter(t=>t.tf===c.tf):(c.c?TEAMS.filter(t=>t.c===c.c&&t.lg===c.lg).sort((a,b)=>b.s-a.s).slice(0,20):[]);
-  if(!L.find(t=>t.id===c.id))L=[...L.slice(0,19),c];
+  let L=[];
+  if(c.c){const lv=levelOf(c);L=TEAMS.filter(t=>t.c===c.c&&levelOf(t)===lv).sort((a,b)=>b.s-a.s);if(L.length>20)L=L.slice(0,20);if(!L.find(t=>t.id===c.id))L=[...L.slice(0,19),c]}
+  if(L.length<16){const ex=TEAMS.filter(t=>!L.includes(t)&&t.c===c.c).sort((a,b)=>Math.abs(a.s-c.s)-Math.abs(b.s-c.s)).slice(0,20-L.length);L=L.concat(ex)}
   if(L.length<16){const ex=TEAMS.filter(t=>!L.includes(t)).sort((a,b)=>Math.abs(a.s-c.s)-Math.abs(b.s-c.s)).slice(0,20-L.length);L=L.concat(ex)}
   return L;
 }
@@ -817,7 +828,7 @@ function save(){
   const a=slotIdx().filter(x=>x.id!==S.slot);
   a.unshift({id:S.slot,pack:PACK.id,packName:PACK.name,name:S.name,club:(BYID[S.club]||{}).n||"",season:S.season,age:S.age,ovr:S.ovr,ts:Date.now()});saveIdx(a);
 }
-function loadSlot(id){const d=store.get("spinfc_slot_"+id,null);if(!d)return false;S=d;if(S.qv!==2){S.qv=2;const c0=BYID[S.club];if(c0&&S.qual){const z0=zonesFor(c0,20);if(!z0.N[S.qual]||!d1(c0))S.qual=null}}if(S.wv!==2){S.wv=2;const c0=BYID[S.club];if(c0)S.wage=Math.max(S.wage,wageFor(S.ovr,c0))}replayWorld();mount();afterWeek();return true}
+function loadSlot(id){const d=store.get("spinfc_slot_"+id,null);if(!d)return false;S=d;if(S.qv!==2){S.qv=2;const c0=BYID[S.club];if(c0&&S.qual){const z0=zonesFor(c0,20);if(!z0.N[S.qual]||!d1(c0))S.qual=null}}if(S.wv!==2){S.wv=2;const c0=BYID[S.club];if(c0)S.wage=Math.max(S.wage,wageFor(S.ovr,c0))}replayWorld();if(S.lvv!==1){S.lvv=1;try{const c0=BYID[S.club],h=S.hist&&S.hist[S.hist.length-1];if(c0&&h&&S.week===1&&h.year===S.year-1&&S.league&&S.league.length){const z0=zonesFor(c0,S.league.length);if(h.rank>S.league.length-z0.rel&&levelOf(c0)<maxLevel(c0.c)){S.lv=S.lv||{};S.lv[c0.id]=levelOf(c0)+1;setupSeason();setTimeout(()=>toast("Relegation applied: now in "+divName(c0)),800)}}}catch(e){}}mount();afterWeek();return true}
 const NCAT={signed:"t",rumour:"t",loan:"t",pre:"t",ai:"t",deadline:"t",open:"t",released:"t",formgood:"m",formbad:"m",benched:"m",promoted:"m",injury:"m",captain:"m",callup:"m",award:"h",trophy:"h",champions:"h",potup:"d",potdown:"d",renewal:"d",preint:"t",loanint:"t"};
 const NCATN={t:"Transfers",m:"Matches",h:"Honours",d:"Development"};
 const avc=n=>{let h=0;for(const c of n||"x")h=(h*31+c.charCodeAt(0))%360;return `hsl(${h} 55% 42%)`};
@@ -934,7 +945,34 @@ function recordMatch(r,h,a,hg,ag){
 }
 /* ---- squad-driven match model: attack vs defence, stars, form ---- */
 const STAR_STEPS=[[88,5],[83,4],[78,3],[72,2],[66,1]];
-const starCount=t=>{for(const[v,k]of STAR_STEPS)if(t.s>=v)return k;return 0};
+const baseStar=t=>{const x=t.s0!=null?t.s0:t.s;for(const[v,k]of STAR_STEPS)if(x>=v)return k;return 0};
+const starF=t=>t.sr!=null?t.sr:baseStar(t);
+const starCount=t=>Math.round(starF(t));
+const starTxt=t=>{const v=starF(t);return (Math.round(v*100)/100).toFixed(v%1?2:0).replace(/0$/,"")};
+const reqAvg=k=>61.5+5.3*k;
+const mean14=t=>{if(!t.sq||!t.sq.length)return t.s-5;const o=t.sq.map(r=>r[2]).sort((a,b)=>b-a).slice(0,14);return o.reduce((a,b)=>a+b,0)/o.length};
+function applyStars(){TEAMS.forEach(t=>{const q=S&&S.stars&&S.stars[t.id];if(q)t.sr=q.st;else delete t.sr})}
+/* once a year every club is judged: three good finishes in a row AND a strong squad add a quarter star */
+function updateStars(y,tb){
+  S.stars=S.stars||{};const grp={};
+  TEAMS.forEach(t=>{if(!t.sq||t.sq.length<11)return;const k=(t.c||"")+"|"+(t.c?levelOf(t):0);(grp[k]=grp[k]||[]).push(t)});
+  const mine=new Set(tb.map(r=>r.id)),rank={};tb.forEach((r,i)=>{rank[r.id]=[i+1,tb.length]});
+  for(const k in grp){
+    const L=grp[k].filter(t=>!mine.has(t.id));if(!L.length)continue;
+    const rg=mulberry(y*977+k.length*13+L.length);
+    const sc=L.map(t=>({t,v:t.s+(rg()+rg()+rg()-1.5)*6})).sort((a,b)=>b.v-a.v);
+    sc.forEach((x,i)=>rank[x.t.id]=[i+1,sc.length]);
+  }
+  TEAMS.forEach(t=>{
+    const rk=rank[t.id];if(!rk||!t.sq||t.sq.length<11)return;
+    const q=S.stars[t.id]||(S.stars[t.id]={st:starF(t),g:0,b:0}),cut=Math.max(1,Math.ceil(rk[1]*.3));
+    q.g=rk[0]<=cut?q.g+1:0;q.b=rk[0]>rk[1]-cut?q.b+1:0;
+    const av=mean14(t);let st=q.st;
+    if(q.g>=3&&st<5&&av>=reqAvg(st+.25)){st+=.25;q.g=0}
+    else if(q.b>=3&&st>0&&av<reqAvg(st)){st-=.25;q.b=0}
+    q.st=Math.round(st*100)/100;t.sr=q.st;
+  });
+}
 const squadRows=id=>id===S.club?S.sq.map(p=>[p.n,p.g,p.o,p.age,"",0,0,p.pl]):(BYID[id].sq||[]);
 const starNames=id=>new Set(squadRows(id).slice().sort((a,b)=>b[2]-a[2]).slice(0,starCount(BYID[id])).map(r=>r[0]));
 let PW={},LM={a:0,d:0};
@@ -999,6 +1037,20 @@ const zoneOf=(rank,z,n)=>rank<=z.cl?"cl":rank<=z.cl+z.el?"el":rank<=z.cl+z.el+z.
 function zoneLegend(z,n){const rg=(a,b)=>a===b?""+a:a+"-"+b,o=[];let i=1;
   if(z.cl){o.push(["cl",rg(i,i+z.cl-1),z.N.cl]);i+=z.cl}if(z.el){o.push(["el",rg(i,i+z.el-1),z.N.el]);i+=z.el}if(z.ec){o.push(["ec",rg(i,i+z.ec-1),z.N.ec]);i+=z.ec}
   o.push(["rel",rg(n-z.rel+1,n),"Relegation"]);return o}
+function ratingsPage(){
+  let q="",sc="league";
+  const draw=o=>{
+    const me=BYID[S.club];let L=sc==="league"?S.league.map(id=>BYID[id]):TEAMS.filter(t=>t.sq&&t.sq.length>11&&(!q||t.n.toLowerCase().includes(q.toLowerCase())||(t.c||"").toLowerCase().includes(q.toLowerCase())));
+    if(sc==="league"&&q)L=L.filter(t=>t.n.toLowerCase().includes(q.toLowerCase()));
+    L=L.slice().sort((a,b)=>starF(b)-starF(a)||b.s-a.s).slice(0,80);
+    $("#rt",o).innerHTML=L.map(t=>`<button class="rowi" data-cp="${t.id}" style="margin:0 0 6px">${crest(t,34)}<span style="min-width:0"><b>${esc(t.n)}</b><small>${esc(leagueName(t))}  /  squad avg ${mean14(t).toFixed(1)}</small></span><span style="margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--ac2);font-weight:700">${ic("star",14)}${starTxt(t)}</span></button>`).join("")||'<div class="sub">No clubs found</div>';
+    $$("[data-cp]",o).forEach(b=>b.onclick=()=>clubPage(b.dataset.cp));
+  };
+  openPage("Team star ratings","A quarter star moves only after three strong seasons in a row",`<div class="row" style="margin-bottom:10px"><button class="chip on" data-sc="league" style="flex:1">My league</button><button class="chip" data-sc="world" style="flex:1">World</button></div><input id="rq" placeholder="Search club or country" style="width:100%;margin-bottom:10px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--s2);color:var(--tx);font-size:15px;outline:none"><div id="rt"></div>`,o=>{
+    draw(o);$("#rq",o).oninput=e=>{q=e.target.value;draw(o)};
+    $$("[data-sc]",o).forEach(b=>b.onclick=()=>{sc=b.dataset.sc;$$("[data-sc]",o).forEach(x=>x.classList.toggle("on",x===b));draw(o)});
+  });
+}
 function rulesPage(){
   const c=BYID[S.club],n=S.league.length,z=zonesFor(c,n),cs=cupSpot(c),cf=z.k;
   openPage("Competition rules",esc(leagueName(c)),`<div class="card"><div class="lab">League format</div><div class="sub" style="line-height:1.6">${n} clubs play each other home and away, ${(n-1)*2} matchdays. A win is 3 points, a draw 1. Ties are split by goal difference, then goals scored.</div></div>
@@ -1008,7 +1060,7 @@ function rulesPage(){
 }
 function tablePage(){
   const tb=table(),n=tb.length,z=zonesFor(BYID[S.club],n);
-  openPage("League table",esc(leagueName(BYID[S.club])),`<div class="card" style="padding:10px 8px"><table style="width:100%"><tr><th>#</th><th>Club</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr>${tb.map((r,i)=>{const zn=zoneOf(i+1,z,n);return `<tr class="${r.id===S.club?"me":""}" data-club="${r.id}" style="border-left:3px solid ${zn?ZC[zn]:"transparent"}"><td>${i+1}</td><td><span class="fx">${crest(r.t,18)}<span style="font-size:12px">${esc(r.t.ab||r.t.n)}</span></span></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf-r.ga>0?"+":""}${r.gf-r.ga}</td><td><b>${r.pts}</b></td></tr>`}).join("")}</table></div>
+  openPage("League table",esc(leagueName(BYID[S.club])),`<div class="card" style="padding:10px 8px"><table style="width:100%"><tr><th>#</th><th>Club</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th><th>Stars</th></tr>${tb.map((r,i)=>{const zn=zoneOf(i+1,z,n);return `<tr class="${r.id===S.club?"me":""}" data-club="${r.id}" style="border-left:3px solid ${zn?ZC[zn]:"transparent"}"><td>${i+1}</td><td><span class="fx">${crest(r.t,18)}<span style="font-size:12px">${esc(r.t.ab||r.t.n)}</span></span></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf-r.ga>0?"+":""}${r.gf-r.ga}</td><td><b>${r.pts}</b></td><td style="color:var(--ac2);font-size:11px">${starTxt(r.t)}</td></tr>`}).join("")}</table></div>
    <div class="card">${zoneLegend(z,n).map(([k,r,nm])=>`<div class="res"><span class="zdot" style="background:${ZC[k]}"></span><b style="width:54px">${r}</b><span style="flex:1;font-size:13px">${esc(nm)}</span></div>`).join("")}</div>`);
 }
 function roundsPage(){
@@ -1182,11 +1234,12 @@ function resetRows(){
     if(t.s0!=null){t.s=t.s0;delete t.s0;delete t.m0}
   });
 }
-function resetWorld(){undoAll();resetRows()}
+function resetWorld(){undoAll();resetRows();TEAMS.forEach(t=>delete t.sr)}
 function replayWorld(){
   resetWorld();const xf=S.xf||[];
   for(let y=WORLD_START;y<S.year;y++){xf.filter(x=>x.y===y).forEach(x=>applyX(x,false));ageWorld(y,false)}
   xf.filter(x=>x.y===S.year).forEach(x=>applyX(x,false));
+  applyStars();
 }
 function genManager(rg,club,y){
   let a,b,n=0;do{a=TEAMS[Math.floor(rg()*TEAMS.length)];b=TEAMS[Math.floor(rg()*TEAMS.length)];n++}while((!a.sq||!a.sq.length||!b.sq||!b.sq.length)&&n<50);
@@ -1202,9 +1255,12 @@ function ageWorld(y,live){
     if(t.s0==null){t.s0=t.s;t.m0=mean()}
     t.sq.forEach(r=>{
       if(!r.b)r.b=r.slice();
-      const gk=r[1]==="GK",ag=r[3]+(gk?-3:0);let d;
-      if(ag<=20)d=1+Math.floor(rg()*4);else if(ag<=24)d=Math.floor(rg()*4);else if(ag<=28)d=Math.floor(rg()*3)-1;else if(ag<=31)d=-Math.floor(rg()*3);else d=-1-Math.floor(rg()*3);
-      const pot=Math.max(r[6]||0,r[2]);if(d>0)d=Math.min(d,pot-r[2]+(rg()<.15?1:0));
+      const gk=r[1]==="GK",ag=r[3]+(gk?-3:0);
+      /* season form (goals, assists, injuries) moves every player a little around his age curve */
+      const z=(rg()+rg()+rg()-1.5)*1.6,inj=rg()<(.05+(ag>=30?.03:0)),base=ag<=19?3.2:ag<=21?2.4:ag<=23?1.6:ag<=25?.9:ag<=27?.3:ag<=29?-.2:ag<=31?-1:ag<=33?-1.8:-2.6;
+      let d=Math.round(base+z*1.1-(inj?2:0));
+      const pot=Math.max(r[6]||0,r[2]);if(d>0)d=Math.min(d,Math.max(0,pot-r[2])+(z>1.2?1:0));
+      if(d>0&&r[2]>=84){d=Math.min(d,1);if(rg()>(r[2]>=88?.45:.8))d=0}
       r[2]=Math.max(38,Math.min(96,r[2]+d));r[3]++;if(r[6]!=null&&r[6]<r[2])r[6]=r[2];
       if(r[3]>=(gk?39:36)||(r[3]>=33&&rg()<(r[3]-32)*.08)){
         let o,n=0;do{o=TEAMS[Math.floor(rg()*TEAMS.length)];n++}while((!o.sq||!o.sq.length)&&n<50);
@@ -1349,7 +1405,7 @@ function clubPage(id){
   const t=BYID[id],own=String(id)===String(S.club);let tab="squad";
   const draw=o=>{const box=$("#cp",o);
     box.innerHTML=`<div class="row" style="margin-bottom:12px">${["squad","manager","history"].map(k=>`<button class="chip ${k===tab?"on":""}" data-tb="${k}" style="flex:1">${k[0].toUpperCase()+k.slice(1)}</button>`).join("")}</div>`+
-     `<div class="card"><div class="fx">${crest(t,44)}<div><b>${esc(t.n)}</b><div class="sub">${esc(leagueName(t))}  /  ${TIER_NAME[t.t]}  /  Rating ${Math.round(t.s)}  /  ${starCount(t)} star${starCount(t)===1?"":"s"}${t.st?"  /  "+esc(t.st):""}</div></div></div></div>`+
+     `<div class="card"><div class="fx">${crest(t,44)}<div><b>${esc(t.n)}</b><div class="sub">${esc(leagueName(t))}  /  ${TIER_NAME[t.t]}  /  Rating ${Math.round(t.s)}  /  ${starTxt(t)} star${starF(t)===1?"":"s"}${t.st?"  /  "+esc(t.st):""}</div></div></div></div>`+
      (tab==="squad"?squadPage(t,own):tab==="manager"?mgPage(t):cabinetPage(t));
     $$("[data-tb]",box).forEach(b=>b.onclick=()=>{tab=b.dataset.tb;draw(o)});
     if(tab==="squad"){const sq=own?[...S.sq,{n:S.name,g:S.pos,o:S.ovr,age:S.age,num:S.num,pl:S.posLabel,pot:S.pot,me:1}]:sqFor(t.id);$$("[data-pi]",box).forEach(b=>b.onclick=()=>{const p=sq[+b.dataset.pi];if(!p.me)playerPage(p,t)})}
@@ -1470,6 +1526,7 @@ function othersView(){
   ${R("scorers","ball","am","Scorers and assists","League leaders")}
   ${R("stats","chart","ok","My stats","Season, career and form")}
   ${R("schedule","grid","","Schedule","Every matchday with dates")}
+  ${R("ratings","star","am","Team star ratings","Every club, searchable")}
   ${R("rules","shield","","Competition rules","Europe, relegation and cups")}
   ${R("transfers","brief","am","Transfer desk",winState(S.week)?"Window open: offers and moves":"Window closed, reopens "+nextWin())}
   ${R("market","news","","Market news","Deals at other clubs")}
@@ -1498,6 +1555,7 @@ function pageFor(k){
   else if(k==="scorers")leadersPage();
   else if(k==="stats")statsPage();
   else if(k==="rules")rulesPage();
+  else if(k==="ratings")ratingsPage();
   else if(k==="schedule")schedulePage();
   else if(k==="news")newsPage();
   else if(k==="winners")openPage("Past winners","Ballon d'Or and your honours",`<div class="card"><div class="lab">Ballon d'Or</div>${S.world.length?S.world.map(w=>`<div class="res"><b style="width:52px;color:var(--ac2)">${seasonLabel(w.y).slice(2)}</b>${crest(BYID[w.c],24)}<span style="flex:1"><b>${esc(w.n)}</b></span></div>`).join(""):'<div class="sub">The first winner is named at the end of the season.</div>'}</div>
@@ -1667,7 +1725,7 @@ function applyResult(fx,seg,st){
   if(r)r=Math.round(clamp(r+rnd(-.3,.3)+(wl==="W"?.2:wl==="L"?-.2:0),4,10)*10)/10;
   const played=st==="played"&&seg&&!seg.dnp;const ss=S.ss;
   if(played&&r)S.trust=clamp(S.trust+(r-6.8)*(S.sel&&S.sel.k==='XI'?2.2:3.2),0,100);
-  const res={w:S.week,o:fx.o,h:fx.h,gf,ga,g,a,cs,r,st:played?"played":st==="inj"?"inj":"dnp"};
+  const res={w:S.week,o:fx.o,h:fx.h,gf,ga,g,a,cs,r,st:played?"played":st==="inj"?"inj":"dnp"};if(st==="inj")S.ss.inj=(S.ss.inj||0)+1;
   afterUserMatch(S.week-1,fx,gf,ga,g,a);
   S.results.push(res);ss.gf+=gf;ss.ga+=ga;ss.pts+=wl==="W"?3:wl==="D"?1:0;ss[wl.toLowerCase()]++;
   if(played&&r){S.c.rs=(S.c.rs||0)+r;S.c.rn=(S.c.rn||0)+1;if(g>=3)S.c.hat=(S.c.hat||0)+1;if(r>=8.5)S.c.motm=(S.c.motm||0)+1}
@@ -1745,6 +1803,24 @@ async function eventSpin(){
 }
 
 /* ============ SEASON END ============ */
+async function applyMoves(c,tb,rank,n){
+  if(!c.c)return;const lv=levelOf(c),z=zonesFor(c,n),k=z.rel,mx=maxLevel(c.c);S.lv=S.lv||{};
+  const inLv=l=>TEAMS.filter(t=>t.c===c.c&&levelOf(t)===l&&!tb.some(r=>r.id===t.id));
+  const wpickN=(arr,f,m)=>{const o=[],pool=arr.slice();for(let i=0;i<m&&pool.length;i++){const q=wpick(pool.map(t=>({w:f(t),t})));o.push(q.t);pool.splice(pool.indexOf(q.t),1)}return o};
+  const down=tb.slice(n-k).map(r=>r.t),up=tb.slice(0,k).map(r=>r.t);let msg="";
+  if(lv>0&&lv-1>=0){
+    const above=wpickN(inLv(lv-1),t=>Math.exp(-t.s/6),k);
+    up.forEach(t=>S.lv[t.id]=lv-1);above.forEach(t=>S.lv[t.id]=lv);
+    if(up.some(t=>t.id===c.id))msg="promoted";
+  }
+  if(lv<mx){
+    const below=wpickN(inLv(lv+1),t=>Math.exp(t.s/6),k);
+    down.forEach(t=>S.lv[t.id]=lv+1);below.forEach(t=>S.lv[t.id]=lv);
+    if(down.some(t=>t.id===c.id))msg="relegated";
+  }
+  if(msg){const nd=divName(BYID[S.club]);news(`${c.n} are ${msg}.`,"Match report","h");
+    await ask({team:c,icon:msg==="promoted"?"trophy":"cross",title:msg==="promoted"?"Promoted":"Relegated",body:`${esc(c.n)} ${msg==="promoted"?"go up to":"drop down to"} <b>${esc(nd)}</b> next season.`})}
+}
 async function endSeason(){
   const c=BYID[S.club],tb=table(),rank=tb.findIndex(r=>r.id===S.club)+1,ss=S.ss,L=S.league.length;
   const avg=ss.r.length?ss.r.reduce((a,b)=>a+b,0)/ss.r.length:6.4;
@@ -1752,9 +1828,10 @@ async function endSeason(){
   crownChampions(c.lg,rank===1?c.id:null);
   if(rank===1){tro.push({name:leagueName(c)+" Title",type:"league",y:S.year,img:leagueOf(c)?.img});nw("champions",{c:c.n,lg:leagueName(c)})}
   const ts=topScorers(1)[0];await ask({team:c,title:`Season review  ${seasonLabel(S.year)}`,body:`Champions <b>${esc(tb[0].t.n)}</b>${ts?`  /  Top scorer ${esc(ts.n)} (${ts.g})`:""}<br>Finished <b>${ord(rank)}</b> with ${ss.pts} points${(()=>{const z=zonesFor(c,L),q=zoneOf(rank,z,L);return q?`<br><span style="color:${ZC[q]}">${q==='rel'?'Relegation zone':'Qualified: '+esc(z.N[q])}</span>`:''})()}<br>${ss.apps} apps  /  ${ss.g} goals  /  ${ss.a} assists  /  avg ${avg.toFixed(1)}${rank===1?`<br><b style="color:var(--ac2)">League champions</b>`:""}`});
+  await applyMoves(c,tb,rank,L);updateStars(S.year,tb);
   /* progression */
   const age=S.age;let w=age<=21?[10,18,22,18,8,2,1]:age<=25?[5,12,20,22,15,4,2]:age<=29?[2,6,14,24,28,10,4]:age<=32?[0,1,4,12,26,34,18]:[0,0,2,6,18,40,34];
-  const D=[4,3,2,1,0,-1,-2],N=["Breakthrough","Strong growth","Steady growth","Small gain","Stagnation","Decline","Slump"],f=(avg-6.8)*.35+(age<=25?(clamp((ss.apps+ss.y.apps*.5)/Math.max(1,S.total),0,1)-.45)*.5:0);
+  const D=[4,3,2,1,0,-1,-2],N=["Breakthrough","Strong growth","Steady growth","Small gain","Stagnation","Decline","Slump"],f=(avg-6.8)*.35+clamp((ss.g+ss.a-({FWD:20,MID:12,DEF:5,GK:0}[S.pos]||8)*Math.min(1,ss.apps/Math.max(1,S.total)*1.4))/30,-.3,.5)-((ss.inj||0)>=8?.25:0)+(age<=25?(clamp((ss.apps+ss.y.apps*.5)/Math.max(1,S.total),0,1)-.45)*.5:0);
   let segs=D.map((d,i)=>({label:N[i],d,w:Math.max(.1,w[i]*(d>0?1+f:d<0?1-f:1)*(d>0&&S.trait==="Prodigy"&&age<=21?1.4:1)*(d<0&&S.trait==="Tactical Savant"?.6:1)),col:d>0?(d>2?"#f5a524":"#16b3a6"):d===0?"#3b4560":"#ee4266",desc:d>0?`+${d} overall`:d<0?`${d} overall`:"No change"}));
   const dp=updatePot(false);if(dp)toast(`Potential ${dp>0?"+":""}${dp}`);
   const pg=await spinOverlay({kicker:"Season end",major:true,title:"Player progression",sub:`Age ${S.age}  /  OVR ${S.ovr}  /  POT ${S.pot}`,icon:"chart",segs});
@@ -1833,7 +1910,7 @@ function retire(){
   $("#again").onclick=()=>{NEW=null;createFlow(1)};$("#hm").onclick=home;
 }
 
-window.__spin={get S(){return S},TEAMS,BYID,zonesFor,d1,parentOf,affil,calib(){initSim(0);S.sim.rounds.forEach((_,r)=>simRound(r,false));const t=table();return{n:t.length,top:t.slice(0,3).map(x=>[x.t.n,x.pts,x.gf,x.ga]),bot:t.slice(-2).map(x=>[x.t.n,x.pts,x.gf,x.ga]),gpm:(t.reduce((a,x)=>a+x.gf,0)/(t.length*(t.length-1))).toFixed(2),sc:topScorers(3),as:topAssists(3)}}};
+window.__spin={get S(){return S},ageWorld,mean14,starF,updateStars,ratingsPage,TEAMS,BYID,zonesFor,d1,parentOf,affil,applyMoves,levelOf,leaguePeers,setupSeason,divName,calib(){initSim(0);S.sim.rounds.forEach((_,r)=>simRound(r,false));const t=table();return{n:t.length,top:t.slice(0,3).map(x=>[x.t.n,x.pts,x.gf,x.ga]),bot:t.slice(-2).map(x=>[x.t.n,x.pts,x.gf,x.ga]),gpm:(t.reduce((a,x)=>a+x.gf,0)/(t.length*(t.length-1))).toFixed(2),sc:topScorers(3),as:topAssists(3)}}};
 home();
 </script>
 </body>

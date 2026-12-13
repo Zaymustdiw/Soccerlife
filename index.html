@@ -260,7 +260,50 @@ td:nth-child(2),th:nth-child(2){text-align:left}tr.me td{background:#8b7bff1c;fo
 /* ============ DATABASE ============ */
 const PACK=window.__PACK,SAVEKEY="spinfc_save5_"+PACK.id,FAST=/[?&]fast=1/.test(location.search);
 const TEAMS=DB.teams, CC=DB.cols, LEAGUES=DB.leagues, COMP=DB.comp;
+/* ---- clean country data, confederations, top divisions ---- */
+(function(){
+  const CFIX={DIN:"Denmark",BOV:"Bolivia",Malasia:"Malaysia","Brunéi":"Brunei"},MAN={liv:"England",nfo:"England",wol:"England",mars:"France",rei:"France",met:"France",and:"Belgium",lec:"Italy",riv:"Portugal",fam:"Portugal",viz:"Portugal",cdf:"Wales"},v={},PF={};
+  TEAMS.forEach(t=>{const i=t.id.indexOf("_");if(i>0&&t.c){const p=t.id.slice(0,i);(v[p]=v[p]||{})[t.c]=(v[p][t.c]||0)+1}});
+  for(const p in v)PF[p]=Object.entries(v[p]).sort((a,b)=>b[1]-a[1])[0][0];
+  TEAMS.forEach(t=>{const i=t.id.indexOf("_");let c=MAN[t.id]||(i>0&&PF[t.id.slice(0,i)])||t.c||"";t.c=CFIX[c]||c});
+  const lgOf={};TEAMS.forEach(t=>{if(t.lg&&t.c&&!lgOf[t.c])lgOf[t.c]=t.lg});
+  TEAMS.forEach(t=>{if(!t.lg&&t.c&&lgOf[t.c])t.lg=lgOf[t.c]});
+})();
 const BYID=Object.fromEntries(TEAMS.map(t=>[t.id,t]));
+const CONF_OF={};
+{const mk=(k,a)=>a.forEach(c=>CONF_OF[c]=k);
+ mk("uefa",["England","Spain","Germany","France","Italy","Portugal","Turkey","Netherlands","Belgium","Scotland","Austria","Switzerland","Greece","Croatia","Serbia","Denmark","Norway","Sweden","Czechia","Ukraine","Romania","Russia","Poland","Bosnia","Wales","Ireland","Finland","Hungary","Bulgaria","Slovakia","Slovenia","Israel","Iceland","Cyprus","Kazakhstan"]);
+ mk("conmebol",["Brazil","Argentina","Uruguay","Colombia","Chile","Paraguay","Ecuador","Peru","Bolivia","Venezuela"]);
+ mk("afc",["Saudi Arabia","Japan","South Korea","Qatar","Iran","Uzbekistan","Jordan","China","India","Indonesia","Malaysia","Brunei","Australia","UAE","Iraq","Thailand","Vietnam"]);
+ mk("caf",["South Africa","Morocco","Egypt","Tunisia","Algeria","Nigeria","Senegal","Ivory Coast","Ghana","Cameroon"]);
+ mk("concacaf",["USA","Mexico","Canada","Costa Rica","Honduras","Guatemala"]);
+ mk("ofc",["New Zealand"])}
+const TOP5C=new Set(["England","Spain","Germany","France","Italy"]);
+const CNAMES={
+ uefa:{cl:"Champions League",el:"Europa League",ec:"Conference League"},
+ conmebol:{cl:"Copa Libertadores",el:"Copa Sudamericana",ec:""},
+ afc:{cl:"AFC Champions League Elite",el:"AFC Champions League Two",ec:""},
+ caf:{cl:"CAF Champions League",el:"CAF Confederation Cup",ec:""},
+ concacaf:{cl:"Concacaf Champions Cup",el:"",ec:""},
+ ofc:{cl:"OFC Champions League",el:"",ec:""}};
+const CSPOTS={uefa:null,conmebol:{cl:4,el:2,ec:0},afc:{cl:3,el:2,ec:0},caf:{cl:2,el:2,ec:0},concacaf:{cl:3,el:0,ec:0},ofc:{cl:1,el:0,ec:0}};
+const CONFNAME={uefa:"UEFA",conmebol:"CONMEBOL",afc:"AFC (Asia)",caf:"CAF (Africa)",concacaf:"Concacaf",ofc:"OFC (Oceania)"};
+const PAR={};
+function parentOf(t){
+  if(t.id in PAR)return PAR[t.id]?BYID[PAR[t.id]]:null;let r=null;
+  const m=t.n.match(/^(.*?)\s+(B|II|III|C|Castilla|Atl[eè]tic[o]?|Reserves?)$/i);
+  if(m){let base=m[1];if(/castilla/i.test(m[2])&&/real madrid/i.test(base))base="Real Madrid";const k=base.toLowerCase();let best=null;
+    if(k.length>=3)TEAMS.forEach(x=>{if(x===t||(x.c||"")!==(t.c||""))return;const xn=x.n.toLowerCase();if((xn===k||xn.startsWith(k)||(k.length>=5&&xn.includes(k)))&&!/( B| II| III)$/i.test(x.n)&&(!best||x.s>best.s))best=x});
+    if(best&&best.s>=t.s)r=best}
+  PAR[t.id]=r?r.id:null;return r}
+const isBteam=t=>!!parentOf(t);
+const affil=(a,b)=>{const pa=parentOf(a),pb=parentOf(b);return !!((pa&&pa.id===b.id)||(pb&&pb.id===a.id)||(pa&&pb&&pa.id===pb.id))};
+const D1={};
+function d1(c){
+  if(c.id in D1)return D1[c.id];
+  if(!D1.__b){D1.__b=1;const g={};TEAMS.forEach(t=>{if(!t.c||!t.lg||isBteam(t))return;const k=t.tf||(t.c+"|"+t.lg);(g[k]=g[k]||[]).push(t)});
+    for(const k in g){g[k].sort((a,b)=>b.s-a.s);g[k].forEach((t,i)=>{D1[t.id]=TOP5C.has(t.c)?!!t.tf||["liv","nfo","wol","mars","rei","lec"].includes(t.id):i<20})}}
+  return !!D1[c.id]}
 const BYTIER={1:[],2:[],3:[],4:[],5:[]};TEAMS.forEach(t=>BYTIER[t.t].push(t));
 const TIER_NAME={1:"Minnow",2:"Mid-table",3:"Established",4:"Big Club",5:"Elite Giant"};
 const SOUTH_AM=new Set(["Brazil","Argentina","Uruguay","Colombia","Chile","Paraguay","Ecuador","Peru","Bolivia","Venezuela"]);
@@ -774,7 +817,7 @@ function save(){
   const a=slotIdx().filter(x=>x.id!==S.slot);
   a.unshift({id:S.slot,pack:PACK.id,packName:PACK.name,name:S.name,club:(BYID[S.club]||{}).n||"",season:S.season,age:S.age,ovr:S.ovr,ts:Date.now()});saveIdx(a);
 }
-function loadSlot(id){const d=store.get("spinfc_slot_"+id,null);if(!d)return false;S=d;if(S.wv!==2){S.wv=2;const c0=BYID[S.club];if(c0)S.wage=Math.max(S.wage,wageFor(S.ovr,c0))}replayWorld();mount();afterWeek();return true}
+function loadSlot(id){const d=store.get("spinfc_slot_"+id,null);if(!d)return false;S=d;if(S.qv!==2){S.qv=2;const c0=BYID[S.club];if(c0&&S.qual){const z0=zonesFor(c0,20);if(!z0.N[S.qual]||!d1(c0))S.qual=null}}if(S.wv!==2){S.wv=2;const c0=BYID[S.club];if(c0)S.wage=Math.max(S.wage,wageFor(S.ovr,c0))}replayWorld();mount();afterWeek();return true}
 const NCAT={signed:"t",rumour:"t",loan:"t",pre:"t",ai:"t",deadline:"t",open:"t",released:"t",formgood:"m",formbad:"m",benched:"m",promoted:"m",injury:"m",captain:"m",callup:"m",award:"h",trophy:"h",champions:"h",potup:"d",potdown:"d",renewal:"d",preint:"t",loanint:"t"};
 const NCATN={t:"Transfers",m:"Matches",h:"Honours",d:"Development"};
 const avc=n=>{let h=0;for(const c of n||"x")h=(h*31+c.charCodeAt(0))%360;return `hsl(${h} 55% 42%)`};
@@ -946,22 +989,22 @@ function topBoard(map,n=20){return Object.entries(map||{}).map(([k,v])=>{const i
 const topScorers=(n=20)=>topBoard(S.sim.sc,n),topAssists=(n=20)=>topBoard(S.sim.as,n);
 const ZC={cl:"#3b82f6",el:"#f5a524",ec:"#16b3a6",rel:"#ee4266"};
 function zonesFor(c,n){
-  const sa=SOUTH_AM.has(c.c),eu=EUROPE.has(c.c)||!c.c,top5=!!c.tf;let z;
-  if(sa)z={cl:4,el:2,ec:0,N:{cl:"Copa Libertadores",el:"Copa Sudamericana",ec:""}};
-  else if(eu)z=top5?{cl:4,el:1,ec:1}:{cl:2,el:1,ec:1};
-  else z={cl:2,el:0,ec:0,N:{cl:"Continental Cup",el:"",ec:""}};
-  z.N=z.N||{cl:"Champions League",el:"Europa League",ec:"Conference League"};z.rel=Math.max(2,Math.round(n*.15));return z;
+  const k=CONF_OF[c.c],ok=!!k&&d1(c);let z={cl:0,el:0,ec:0};
+  if(ok)z=k==="uefa"?(c.tf||TOP5C.has(c.c)?{cl:4,el:1,ec:1}:{cl:2,el:1,ec:1}):{...CSPOTS[k]};
+  z.k=k||null;z.ok=ok;z.N=CNAMES[k]||{cl:"",el:"",ec:""};z.rel=Math.max(2,Math.round(n*.15));return z;
 }
+function cupSpot(c){const k=CONF_OF[c.c];if(!k)return null;if(k==="uefa")return TOP5C.has(c.c)||c.tf?"el":"ec";return CNAMES[k].el?"el":null}
+function qualOf(){const c=BYID[S.club],z=zonesFor(c,S.league.length);return S.qual&&z.N[S.qual]?S.qual:null}
 const zoneOf=(rank,z,n)=>rank<=z.cl?"cl":rank<=z.cl+z.el?"el":rank<=z.cl+z.el+z.ec?"ec":rank>n-z.rel?"rel":null;
 function zoneLegend(z,n){const rg=(a,b)=>a===b?""+a:a+"-"+b,o=[];let i=1;
   if(z.cl){o.push(["cl",rg(i,i+z.cl-1),z.N.cl]);i+=z.cl}if(z.el){o.push(["el",rg(i,i+z.el-1),z.N.el]);i+=z.el}if(z.ec){o.push(["ec",rg(i,i+z.ec-1),z.N.ec]);i+=z.ec}
   o.push(["rel",rg(n-z.rel+1,n),"Relegation"]);return o}
 function rulesPage(){
-  const c=BYID[S.club],n=S.league.length,z=zonesFor(c,n),eu=EUROPE.has(c.c)||!c.c;
+  const c=BYID[S.club],n=S.league.length,z=zonesFor(c,n),cs=cupSpot(c),cf=z.k;
   openPage("Competition rules",esc(leagueName(c)),`<div class="card"><div class="lab">League format</div><div class="sub" style="line-height:1.6">${n} clubs play each other home and away, ${(n-1)*2} matchdays. A win is 3 points, a draw 1. Ties are split by goal difference, then goals scored.</div></div>
    <div class="card"><div class="lab">Finishing positions</div>${zoneLegend(z,n).map(([k,r,nm])=>`<div class="res"><span class="zdot" style="background:${ZC[k]}"></span><b style="width:54px">${r}</b><span style="flex:1">${esc(nm)}</span></div>`).join("")}</div>
-   <div class="card"><div class="lab">Cups</div><div class="sub" style="line-height:1.6">The domestic cup winner takes a ${eu?"Europa League":"continental"} place if they have not already qualified for a higher competition. ${eu?"Champions League is the strongest competition, then Europa League, then Conference League.":""}</div></div>
-   <div class="card"><div class="lab">Your status</div><div class="sub">${S.qual?`Playing in the ${esc(z.N[S.qual])} this season.`:"No continental football this season."}</div></div>`);
+   <div class="card"><div class="lab">Cups</div><div class="sub" style="line-height:1.6">${cf?`${CONFNAME[cf]} clubs only enter ${CONFNAME[cf]} competitions. Only first-division clubs qualify through the league table. ${cs?`The domestic cup winner takes a ${esc(z.N[cs])} place, even from a lower division, unless they already qualified for something higher.`:"This confederation has no cup place."}`:"Your club's country is not part of a continental competition in this game."} ${cf==="uefa"?"The Champions League is the strongest, then the Europa League, then the Conference League.":""}${z.ok?"":" Your club is outside the top division, so only a cup win can take it into Europe."}</div></div>
+   <div class="card"><div class="lab">Your status</div><div class="sub">${qualOf()?`Playing in the ${esc(z.N[qualOf()])} this season.`:"No continental football this season."}</div></div>`);
 }
 function tablePage(){
   const tb=table(),n=tb.length,z=zonesFor(BYID[S.club],n);
@@ -1016,7 +1059,7 @@ function schedulePage(){
     out+=`<div class="res" style="${w===S.week?"background:rgba(139,123,255,.14);border-radius:12px;padding:8px":""}"><span style="width:62px;font-size:12px;color:var(--mut)">${DOW[d.getUTCDay()]} ${d.getUTCDate()}</span>${crest(o,26)}<span style="flex:1;min-width:0"><b>${f.h?"":"at "}${esc(o.n)}</b><div class="sub"><span style="color:var(--ac2);font-weight:700">League</span>  /  Matchday ${w}  /  ${f.h?"Home":"Away"}</div></span>${r?`<span class="wl ${wl}">${wl}</span><b style="margin-left:8px;min-width:38px;text-align:right">${r.gf}-${r.ga}</b>`:`<span class="tag ${f.h?"am":""}">${f.h?"H":"A"}</span>`}</div>`;
     return out};
   const rows=[...fr,...lg].map(row).join("");
-  const eu=S.qual?`<div class="res">${ic("globe",18)}<span style="flex:1">${esc(z.N[S.qual])}</span><span class="tag ok">Qualified</span></div>`:"";
+  const eu=qualOf()?`<div class="res">${ic("globe",18)}<span style="flex:1">${esc(z.N[qualOf()])}</span><span class="tag ok">Qualified</span></div>`:"";
   openPage("Schedule",`${esc(c.n)}  /  ${seasonLabel(S.year)}`,`<div class="sub" style="padding:2px 6px 0">Faded rows are pre-season friendlies and do not count. League matchdays are the ones that matter.</div><div class="card" style="padding-top:6px">${rows}</div><div class="card"><div class="lab">After the final matchday</div><div class="res">${ic("trophy",18)}<span style="flex:1">${esc((c.c?c.c+" ":"")+"Cup")}</span><span class="tag">Knockout</span></div>${eu}</div>`);
 }
 function leadersPage(tab="g"){
@@ -1387,7 +1430,7 @@ function matchView(){
   <div class="card"><div class="between"><span class="lab" style="margin:0">Selection</span><span class="tag ac">${SELN[squadSel().k]}</span></div><div class="sub" style="margin-top:8px">Ranked ${ord(squadSel().rank)} among ${GRPN[S.pos].toLowerCase()}  /  Manager trust ${Math.round(S.trust)}. Play well to climb the order.</div></div>
   <div class="card"><div class="between"><span class="lab" style="margin:0">Upcoming fixtures</span><button class="chip sm" data-go="schedule">Full schedule</button></div>${up.length?up.map((f,i)=>{const o=BYID[f.o],d=dateOf(S.week+i);return `<div class="res"><span style="width:62px;font-size:12px;color:var(--mut)">${DOW[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}</span>${crest(o,30)}<span style="flex:1;min-width:0"><b>${f.h?"":"at "}${esc(o.n)}</b><div class="sub">Matchday ${S.week+i}</div></span><span class="tag ${f.h?"am":""}">${f.h?"H":"A"}</span></div>`}).join(""):'<div class="sub">No fixtures left</div>'}</div>
   <div class="card"><div class="lab">Competitions</div><div class="res">${ic("chart",18)}<span style="flex:1">${esc(leagueName(c))}</span><b>${ord(table().findIndex(r=>r.id===S.club)+1)}</b></div>
-   ${S.qual?`<div class="res">${ic("globe",18)}<span style="flex:1">${esc(z.N[S.qual])}</span><span class="tag ok">Qualified</span></div>`:""}<div class="res">${ic("trophy",18)}<span style="flex:1">${esc((c.c?c.c+" ":"")+"Cup")}</span><span class="tag">Season end</span></div>
+   ${qualOf()?`<div class="res">${ic("globe",18)}<span style="flex:1">${esc(z.N[qualOf()])}</span><span class="tag ok">Qualified</span></div>`:""}<div class="res">${ic("trophy",18)}<span style="flex:1">${esc((c.c?c.c+" ":"")+"Cup")}</span><span class="tag">Season end</span></div>
    <button class="btn ghost sm" data-go="rules" style="margin-top:10px">Competition rules</button></div>
   <div class="card"><div class="lab">Recent results</div>${rs.length?rs.map(r=>{const o=BYID[r.o],wl=r.gf>r.ga?"W":r.gf===r.ga?"D":"L",d=dateOf(r.w);
     const me=r.st==="inj"?"Injured":r.st==="dnp"?"Unused":`${r.g?r.g+" goal"+(r.g>1?"s":"")+"  ":""}${r.a?r.a+" assist"+(r.a>1?"s":"")+"  ":""}${r.cs?"Clean sheet  ":""}Rated ${r.r}`;
@@ -1473,12 +1516,12 @@ const clubBudget=t=>Math.round(Math.min(260,3*Math.exp((t.s-60)/7)*(t.tf?1.5:1))
 const affordable=t=>valueM(S.ovr,S.age,S.pot,S.yrs)*.85<=clubBudget(t)*.95;
 function mkOffer(t,kind="transfer"){
   const base=valueM(S.ovr,S.age,S.pot,S.yrs),o={id:t.id,kind,y:S.year,d:dtxt(S.week),wage:Math.round(wageFor(S.ovr,t)*(S.agent?1.1:1)*rnd(.95,1.2)/50)*50,yrs:rint(3,5),promise:promiseFor(t)};
-  if(kind==="loan"){o.yrs=1;o.fee=rf(Math.max(.1,base*.06));o.buy=rf(Math.max(.1,Math.min(base*rnd(1,1.2),clubBudget(t)*.9)))}
+  if(kind==="loan"){o.yrs=1;o.fee=rf(Math.max(.1,base*.06));o.buy=rf(Math.max(.1,Math.min(base*rnd(1,1.2),clubBudget(t)*.9)));if(affil(BYID[S.club],t)){o.fee=0;o.buy=0;o.aff=1}}
   else if(kind==="pre"){o.fee=0;o.bonus=Math.round(o.wage*rint(12,30)/100)*100;o.wage=Math.round(o.wage*1.1/50)*50}
   else o.fee=rf(Math.max(.1,base*rnd(.9,1.25)*(t.t>=4?1.08:.95)));
   return o;
 }
-function loanCandidates(){return teamsNear(S.ovr-14,S.ovr+1,[S.club]).filter(t=>t.t<=BYID[S.club].t&&promiseFor(t)!=="Reserves"&&!S.offers.some(o=>o.id===t.id))}
+function loanCandidates(){const own=TEAMS.filter(x=>parentOf(x)&&parentOf(x).id===S.club&&!S.offers.some(o=>o.id===x.id));return own.concat(teamsNear(S.ovr-14,S.ovr+1,[S.club])).filter(t=>t.t<=BYID[S.club].t&&promiseFor(t)!=="Reserves"&&!S.offers.some(o=>o.id===t.id))}
 function weeklyMarket(){
   if(S.pend||S.loan||S.offers.length>=4)return;
   const st=winState(S.week),r=S.ss.r.slice(-5),avg=r.length?r.reduce((a,b)=>a+b,0)/r.length:6.5,k=S.sel&&S.sel.k,taken=[S.club,...S.offers.map(o=>o.id)];
@@ -1509,7 +1552,7 @@ async function reviewOffer(o){
   if(!winState(S.week)&&!pre&&!o.dl){await ask({team:t,title:"Window closed",body:`${esc(t.n)} are interested, but the window is shut. It reopens on ${nextWin()}.`});return false}
   for(let guard=0;guard<4;guard++){
     const btn=[{t:loan?"Accept loan":pre?"Sign pre-contract":"Accept move",v:"y"}];if(!o.neg)btn.push({t:"Negotiate",v:"n",cls:"ghost"});btn.push({t:"Decline",v:"d",cls:"ghost"});
-    const act=await ask({team:t,title:`${esc(t.n)} ${loan?"loan offer":pre?"pre-contract":"transfer offer"}`,body:`${esc(leagueName(t))}  /  ${TIER_NAME[t.t]}  /  offered ${o.d}<br>${loan?`Loan fee <b>${fmtFee(o.fee)}</b>  /  option to buy <b>${fmtFee(o.buy)}</b>`:pre?`Free transfer in the summer  /  ${o.yrs}-year deal<br>Signing bonus <b>${money(o.bonus)}</b>`:`Fee <b>${fmtFee(o.fee)}</b>  /  ${o.yrs}-year deal`}<br>Wage <b>${money(o.wage)}</b> per week<br>Promised role: <b>${o.promise}</b>`,buttons:btn});
+    const act=await ask({team:t,title:`${esc(t.n)} ${loan?"loan offer":pre?"pre-contract":"transfer offer"}`,body:`${esc(leagueName(t))}  /  ${TIER_NAME[t.t]}  /  offered ${o.d}<br>${loan?(o.aff?`Loan to your club's second team<br>No fee and <b>no option to buy</b>: ${esc(BYID[S.club].n)} keep your rights`:`Loan fee <b>${fmtFee(o.fee)}</b>  /  option to buy <b>${fmtFee(o.buy)}</b>`):pre?`Free transfer in the summer  /  ${o.yrs}-year deal<br>Signing bonus <b>${money(o.bonus)}</b>`:`Fee <b>${fmtFee(o.fee)}</b>  /  ${o.yrs}-year deal`}<br>Wage <b>${money(o.wage)}</b> per week<br>Promised role: <b>${o.promise}</b>`,buttons:btn});
     if(act==="y"){
       if(S.week>S.total||pre){S.pend={...o};S.offers=[];nw("pre",{p:S.name,c:t.n,w:money(o.wage)});toast("Agreed, starts next season")}
       else{applyMove({...o},true);toast("Transfer completed")}
@@ -1695,7 +1738,7 @@ async function eventSpin(){
     case "boost":{const d=rint(1,3);S.ovr=clamp(S.ovr+d,40,Math.max(S.pot,S.ovr));news(`${S.name} impresses in training (+${d} OVR).`);break}
     case "fans":news(`${S.name} becomes a fan favourite.`);break;
     case "quiet":news("A quiet spell for "+S.name+".");break;
-    case "released":{const t=pick(teamsNear(S.ovr-12,S.ovr-3,[S.club]));if(!S.pend&&!S.loan){S.pend={...mkOffer(t),fee:0,yrs:2}}nw("released",{p:S.name,c:t.n});await ask({team:t,title:"Released",body:`You will join ${esc(t.n)} in the summer.`});break}
+    case "released":{if(S.loan){await ask({team:BYID[S.loan.parent],title:"Protected on loan",body:`${esc(BYID[S.club].n)} cannot release you while you are on loan. Your future is up to ${esc(BYID[S.loan.parent].n)}.`});break}const t=pick(teamsNear(S.ovr-12,S.ovr-3,[S.club]));if(!S.pend&&!S.loan){S.pend={...mkOffer(t),fee:0,yrs:2}}nw("released",{p:S.name,c:t.n});await ask({team:t,title:"Released",body:`You will join ${esc(t.n)} in the summer.`});break}
     case "transfer":{const t=await offerSpin();if(t&&!S.pend&&!S.loan){const off=mkOffer(t);S.offers.push(off);await reviewOffer(off)}else if(t)toast("Offer noted");break}
   }
   save();
@@ -1717,19 +1760,19 @@ async function endSeason(){
   const pg=await spinOverlay({kicker:"Season end",major:true,title:"Player progression",sub:`Age ${S.age}  /  OVR ${S.ovr}  /  POT ${S.pot}`,icon:"chart",segs});
   const d=(pg.d>0&&S.ovr+pg.d>S.pot)?Math.max(0,S.pot-S.ovr):pg.d;S.ovr=clamp(S.ovr+d,40,99);
   /* cup */
-  const cl=S.trait==="Clutch Royalty"?1.4:1,sa=SOUTH_AM.has(c.c),eu=EUROPE.has(c.c)||!c.c;
+  const cl=S.trait==="Clutch Royalty"?1.4:1,kc=CONF_OF[c.c]||"";
   const cup=await spinOverlay({kicker:"Season end",major:true,title:"Domestic cup",sub:esc((c.c?c.c+" ":"")+"Cup"),icon:"trophy",segs:[{label:"Early exit",w:30,col:"#3b4560"},{label:"Quarter-final",w:22,col:"#6d5efc"},{label:"Semi-final",w:16,col:"#3b82f6"},{label:"Runner-up",w:10,col:"#16b3a6"},{label:"Winner",w:clamp(5+(c.s-70)*.45,3,22)*cl,col:"#f5a524",win:1}]});
   if(cup.win){tro.push({name:(c.c?c.c+" ":"")+"Cup",type:"cup",y:S.year});nw("trophy",{c:c.n,t:"the "+((c.c?c.c+" ":"")+"Cup")})}
   /* continental: competition decided by LAST season's finish */
   const zn=zonesFor(c,L);
-  if(S.qual&&zn.N[S.qual]){
-    const comp=S.qual,cn=zn.N[comp],img=comp==="cl"?(sa?COMP.libertadores&&COMP.libertadores.img:COMP.champions&&COMP.champions.img):comp==="el"&&!sa?(COMP.europa&&COMP.europa.img):null;
-    const lv=clamp((c.s-74)/12,-1,1.5),W=(a,b)=>Math.max(.5,a+b*lv),win=comp==="cl"?clamp(2+(c.s-78)*.7,1,16):comp==="el"?clamp(4+(c.s-72)*.8,2,20):clamp(6+(c.s-66)*.9,3,26);
+  if(qualOf()){
+    const comp=S.qual,cn=zn.N[comp],img=kc==="uefa"?(comp==="cl"?COMP.champions&&COMP.champions.img:comp==="el"?COMP.europa&&COMP.europa.img:null):kc==="conmebol"&&comp==="cl"?COMP.libertadores&&COMP.libertadores.img:null;
+    const cs_=c.s+(kc==="uefa"?0:7),lv=clamp((cs_-74)/12,-1,1.5),W=(a,b)=>Math.max(.5,a+b*lv),win=comp==="cl"?clamp(2+(cs_-78)*.7,1,16):comp==="el"?clamp(4+(cs_-72)*.8,2,20):clamp(6+(cs_-66)*.9,3,26);
     const lab=comp==="ec"?[14,20,22,18,12]:[W(22,-9),W(22,-2),W(20,3),W(16,5),W(10,3)];
     const cs=await spinOverlay({kicker:"Season end",major:true,title:cn,sub:"You qualified last season",icon:"globe",segs:[{label:"League phase exit",w:lab[0],col:"#3b4560"},{label:"Round of 16",w:lab[1],col:"#6d5efc"},{label:"Quarter-final",w:lab[2],col:"#3b82f6"},{label:"Semi-final",w:lab[3],col:"#16b3a6"},{label:"Runner-up",w:lab[4],col:"#ee4266"},{label:"Winner",w:win*cl,col:"#f5a524",win:1}]});
     if(cs.win){tro.push({name:cn,type:"cont",y:S.year,img});nw("trophy",{c:c.n,t:"the "+cn})}
   }
-  {const zz=zoneOf(rank,zn,L);let q=zz==="rel"?null:zz;if(cup.win&&(!q||q==="ec")&&zn.N.el)q="el";else if(cup.win&&!q&&zn.N.cl)q="cl";S.qual=q;if(q)news(`${c.n} qualify for the ${zn.N[q]}.`,"Match report","h")}
+  {const zz=zoneOf(rank,zn,L);let q=zz==="rel"||!zn.ok?null:zz;if(cup.win){const sp=cupSpot(c),rk={cl:3,el:2,ec:1};if(sp&&(!q||rk[sp]>rk[q]))q=sp}S.qual=q;if(q)news(`${c.n} qualify for the ${zn.N[q]}.`,"Match report","h")}
   tro.forEach(t=>{S.trophies.push(t);(S.cab[S.club]=S.cab[S.club]||[]).push({name:t.name,y:t.y})});
   /* awards */
   const aw=[],bestG=ss.g;
@@ -1745,8 +1788,8 @@ async function endSeason(){
   /* contract and moves */
   if(S.loan&&!S.pend){
     const par=BYID[S.loan.parent],lt=BYID[S.club],good=avg>=7;
-    const seg=await spinOverlay({kicker:"Loan ends",major:true,title:"What happens now?",sub:`${esc(lt.n)} / parent club ${esc(par.n)}`,icon:"swap",segs:[{label:"Return to parent",w:good?3:6,col:"#6d5efc",ret:1,desc:"Back to "+esc(par.n)},{label:"Buy option triggered",w:good?6:1.5,col:"#16b3a6",buy:1,desc:"Permanent move."},{label:"Loan extended",w:2,col:"#f5a524",ext:1,desc:"Another year."}]});
-    if(seg.buy){const lc=S.loan;S.loan=null;S.yrs=3;S.wage=Math.round(wageFor(S.ovr,lt)/50)*50;nw("signed",{p:S.name,c:lt.n,o:par.n,fee:fmtFee(lc.buy||0),d:"1 July "+S.year})}
+    const seg=await spinOverlay({kicker:"Loan ends",major:true,title:"What happens now?",sub:`${esc(lt.n)} / parent club ${esc(par.n)}`,icon:"swap",segs:affil(par,lt)?[{label:"Return to parent",w:good?5:3,col:"#6d5efc",ret:1,desc:"Back to "+esc(par.n)},{label:"Stay another season",w:good?3:5,col:"#f5a524",ext:1,desc:"Another year with "+esc(lt.n)+"."}]:[{label:"Return to parent",w:good?3:6,col:"#6d5efc",ret:1,desc:"Back to "+esc(par.n)},{label:"Buy option triggered",w:good?6:1.5,col:"#16b3a6",buy:1,desc:"Permanent move."},{label:"Loan extended",w:2,col:"#f5a524",ext:1,desc:"Another year."}]});
+    if(seg.buy&&!affil(par,lt)){const lc=S.loan;S.loan=null;S.yrs=3;S.wage=Math.round(wageFor(S.ovr,lt)/50)*50;nw("signed",{p:S.name,c:lt.n,o:par.n,fee:fmtFee(lc.buy||0),d:"1 July "+S.year})}
     else if(seg.ext){news(`${S.name}'s loan at ${lt.n} is extended.`)}
     else{S.pend={id:par.id,kind:"return",fee:0,wage:S.loan.pw,yrs:S.loan.py,promise:promiseFor(par),y:S.year}}
   }else if(!S.loan)S.yrs--;
@@ -1790,7 +1833,7 @@ function retire(){
   $("#again").onclick=()=>{NEW=null;createFlow(1)};$("#hm").onclick=home;
 }
 
-window.__spin={get S(){return S},TEAMS,BYID,calib(){initSim(0);S.sim.rounds.forEach((_,r)=>simRound(r,false));const t=table();return{n:t.length,top:t.slice(0,3).map(x=>[x.t.n,x.pts,x.gf,x.ga]),bot:t.slice(-2).map(x=>[x.t.n,x.pts,x.gf,x.ga]),gpm:(t.reduce((a,x)=>a+x.gf,0)/(t.length*(t.length-1))).toFixed(2),sc:topScorers(3),as:topAssists(3)}}};
+window.__spin={get S(){return S},TEAMS,BYID,zonesFor,d1,parentOf,affil,calib(){initSim(0);S.sim.rounds.forEach((_,r)=>simRound(r,false));const t=table();return{n:t.length,top:t.slice(0,3).map(x=>[x.t.n,x.pts,x.gf,x.ga]),bot:t.slice(-2).map(x=>[x.t.n,x.pts,x.gf,x.ga]),gpm:(t.reduce((a,x)=>a+x.gf,0)/(t.length*(t.length-1))).toFixed(2),sc:topScorers(3),as:topAssists(3)}}};
 home();
 </script>
 </body>
